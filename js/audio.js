@@ -2,6 +2,10 @@
 // DORO SURVIVORS — Web Audio Synthesizer (SFX + Chiptune BGM)
 // ============================================================
 
+const MAX_VOICES = 64; // sound effects playing at once
+const BUSY_VOICES = 24; // past this, skip the small, constant sounds
+const MUSIC_LOOKAHEAD = 0.18; // seconds of music booked in advance
+
 class SoundEngine {
   constructor() {
     this.ctx = null;
@@ -17,6 +21,9 @@ class SoundEngine {
     this.lastXpSound = 0;
     this.lastExplosion = 0;
     this.xpCombo = 0;
+    this.voices = 0;
+    this.noiseBuffer = null;
+    this.nextMusicTime = 0;
   }
 
   ensureContext() {
@@ -62,9 +69,22 @@ class SoundEngine {
     return this.muted;
   }
 
+  /** Counts a sound while it plays, so a huge fight cannot pile up hundreds */
+  _trackVoice(source, output, bus) {
+    if (bus === this.musicBus) {
+      source.onended = () => output.disconnect();
+      return;
+    }
+    this.voices += 1;
+    source.onended = () => {
+      this.voices -= 1;
+      output.disconnect();
+    };
+  }
+
   playTone(freq, duration, type = 'triangle', volume = 0.12, endFreq = null, delay = 0, bus = null) {
     const ctx = this.ensureContext();
-    if (!ctx) return;
+    if (!ctx || (bus !== this.musicBus && this.voices >= MAX_VOICES)) return;
     const now = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -78,36 +98,52 @@ class SoundEngine {
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     osc.connect(gain);
     gain.connect(bus || this.sfxBus);
+    this._trackVoice(osc, gain, bus);
     osc.start(now);
     osc.stop(now + duration + 0.02);
   }
 
-  playNoise(duration = 0.12, volume = 0.09, filterFreq = 1200, bus = null) {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const sampleRate = ctx.sampleRate;
-    const frameCount = Math.floor(sampleRate * duration);
-    const buffer = ctx.createBuffer(1, frameCount, sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < frameCount; i++) {
-      data[i] = (Math.random() * 2 - 1) * (1 - i / frameCount);
+  /** One second of white noise, made once and shared by every hiss and boom */
+  _getNoiseBuffer() {
+    if (!this.noiseBuffer) {
+      const { sampleRate } = this.ctx;
+      this.noiseBuffer = this.ctx.createBuffer(1, sampleRate, sampleRate);
+      const data = this.noiseBuffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     }
+    return this.noiseBuffer;
+  }
+
+  /** duration: up to 1 second */
+  playNoise(duration = 0.12, volume = 0.09, filterFreq = 1200, bus = null, delay = 0) {
+    const ctx = this.ensureContext();
+    if (!ctx || (bus !== this.musicBus && this.voices >= MAX_VOICES)) return;
+    const now = ctx.currentTime + delay;
     const src = ctx.createBufferSource();
-    src.buffer = buffer;
+    src.buffer = this._getNoiseBuffer();
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
     filter.frequency.value = filterFreq;
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(volume, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+    // Fades in a straight line and on a curve together, for a dry, quick ending
+    const fade = new Float32Array(16);
+    for (let i = 0; i < 16; i++) {
+      const k = i / 15;
+      fade[i] = volume * (1 - k) * (0.001 / volume) ** k;
+    }
+    gain.gain.setValueAtTime(0, 0); // silent until the fade starts
+    gain.gain.setValueCurveAtTime(fade, now, duration);
     src.connect(filter);
     filter.connect(gain);
     gain.connect(bus || this.sfxBus);
-    src.start();
+    this._trackVoice(src, gain, bus);
+    src.start(now, Math.random() * (1 - duration));
+    src.stop(now + duration);
   }
 
   playXp() {
     const now = performance.now();
+    if (this.voices > BUSY_VOICES) return;
     if (now - this.lastXpSound < 38) return;
     if (now - this.lastXpSound > 420) this.xpCombo = 0;
     else this.xpCombo = Math.min(14, this.xpCombo + 1);
@@ -120,6 +156,7 @@ class SoundEngine {
 
   playHit(isCrit = false) {
     const now = performance.now();
+    if (this.voices > BUSY_VOICES) return;
     if (now - this.lastHitSound < 45) return;
     this.lastHitSound = now;
     if (isCrit) {
@@ -130,10 +167,12 @@ class SoundEngine {
   }
 
   playThrow() {
+    if (this.voices > BUSY_VOICES) return;
     this.playTone(360, 0.09, 'sine', 0.05, 620);
   }
 
   playLaser() {
+    if (this.voices > BUSY_VOICES) return;
     this.playTone(980, 0.18, 'sawtooth', 0.06, 220);
     this.playTone(1480, 0.12, 'triangle', 0.04, 520, 0.02);
   }
@@ -215,11 +254,12 @@ class SoundEngine {
   }
 
   startBgm() {
-    if (this.muted || this.bgmRunning) return;
+    if (this.muted || this.bgmRunning || document.hidden) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     this.bgmRunning = true;
     this.bgmStep = 0;
+    this.nextMusicTime = ctx.currentTime + 0.03;
 
     // Energetic anime-arcade 16-step synth pattern in D minor / F major
     const bassLine = [146.83, 146.83, 174.61, 146.83, 196.0, 196.0, 220.0, 174.61];
@@ -228,28 +268,36 @@ class SoundEngine {
       659.25, 0, 587.33, 659.25, 783.99, 880.0, 1046.5, 880.0,
     ];
 
-    const tick = () => {
-      if (!this.bgmRunning || this.muted) return;
+    const playStep = (delay) => {
       const step = this.bgmStep++;
-      const interval = this.intenseMode ? 135 : 165;
-
       // Bass pulse
       const bass = bassLine[Math.floor(step / 2) % bassLine.length];
       if (step % 2 === 0) {
-        this.playTone(bass, 0.12, 'triangle', 0.045, bass * 0.98, 0, this.musicBus);
+        this.playTone(bass, 0.12, 'triangle', 0.045, bass * 0.98, delay, this.musicBus);
       }
       // Lead arpeggio
       const lead = leadLine[step % leadLine.length];
       if (lead > 0) {
         const mult = this.intenseMode ? 1.122 : 1; // +2 semitones hype during burst/boss
-        this.playTone(lead * mult, 0.1, 'square', 0.022, lead * mult, 0, this.musicBus);
+        this.playTone(lead * mult, 0.1, 'square', 0.022, lead * mult, delay, this.musicBus);
       }
       // Hi-hat tick
       if (step % 2 === 1) {
-        this.playNoise(0.03, 0.015, 5000, this.musicBus);
+        this.playNoise(0.03, 0.015, 5000, this.musicBus, delay);
       }
+    };
 
-      this.bgmTimer = setTimeout(tick, interval);
+    // The timer only books notes ahead; the audio clock plays them, so a slow frame
+    // cannot make the beat stumble
+    const tick = () => {
+      if (!this.bgmRunning || this.muted) return;
+      const now = ctx.currentTime;
+      if (this.nextMusicTime < now) this.nextMusicTime = now + 0.02; // fell behind: carry on, do not rush
+      while (this.nextMusicTime < now + MUSIC_LOOKAHEAD) {
+        playStep(this.nextMusicTime - now);
+        this.nextMusicTime += this.intenseMode ? 0.135 : 0.165;
+      }
+      this.bgmTimer = setTimeout(tick, 45);
     };
 
     tick();
