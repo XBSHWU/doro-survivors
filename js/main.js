@@ -26,6 +26,7 @@ let bannerTimeout = null;
 let cutinTimeout = null;
 let activeUpgradeChoices = [];
 let customAvatarImg = null;
+let committed = { coins: 0, kills: 0 }; // already banked from the current run
 
 const $ = (id) => document.getElementById(id);
 
@@ -57,11 +58,24 @@ function loadCustomAvatarFromSave() {
   img.src = save.customAvatar;
 }
 
+const MAX_AVATAR_BYTES = 15 * 1024 * 1024;
+
+function showAvatarMessage(i18nKey) {
+  $('avatarMsg').textContent = i18nKey ? t(i18nKey) : '';
+}
+
 function handleAvatarUpload(file) {
   if (!file) return;
+  showAvatarMessage(null);
+  if (file.size > MAX_AVATAR_BYTES) {
+    showAvatarMessage('avatarTooBig');
+    return;
+  }
   const reader = new FileReader();
+  reader.onerror = () => showAvatarMessage('avatarBadFile');
   reader.onload = () => {
     const raw = new Image();
+    raw.onerror = () => showAvatarMessage('avatarBadFile');
     raw.onload = () => {
       // Resize cleanly to 128x128 square center-crop so localStorage stays tiny & crisp
       const size = 128;
@@ -73,8 +87,13 @@ function handleAvatarUpload(file) {
       const sx = (raw.width - minSide) / 2;
       const sy = (raw.height - minSide) / 2;
       ctx.drawImage(raw, sx, sy, minSide, minSide, 0, 0, size, size);
-      save.customAvatar = off.toDataURL('image/png', 0.9);
-      writeSaveData(save);
+      const previous = save.customAvatar;
+      save.customAvatar = off.toDataURL('image/png');
+      if (!writeSaveData(save)) {
+        save.customAvatar = previous;
+        showAvatarMessage('avatarNoSpace');
+        return;
+      }
       loadCustomAvatarFromSave();
       sound.playLevelUp();
     };
@@ -123,6 +142,8 @@ function updateCodexDot() {
 
 // ==================== I18N & TITLE SCREEN ====================
 function applyI18n() {
+  document.documentElement.lang = lang === 'zh' ? 'zh-Hant' : 'en';
+  showAvatarMessage(null);
   document.querySelectorAll('[data-i18n]').forEach((el) => {
     const key = el.getAttribute('data-i18n');
     el.textContent = t(key);
@@ -391,7 +412,8 @@ function selectUpgrade(idx) {
 }
 
 window.addEventListener('keydown', (e) => {
-  if (!$('levelUpModal').classList.contains('hidden')) {
+  // Ignore key repeat: queued level-ups reopen the dialog at once
+  if (!e.repeat && !$('levelUpModal').classList.contains('hidden')) {
     if (e.key === '1' || e.key === '2' || e.key === '3') {
       const idx = Number(e.key) - 1;
       if (activeUpgradeChoices[idx]) selectUpgrade(idx);
@@ -526,8 +548,10 @@ function renderCodex() {
 
 // ==================== SUMMARY / VICTORY / PAUSE ====================
 function commitRunRecords(summary) {
-  save.coins += summary.coinsEarned;
-  save.stats.totalKills += summary.kills;
+  // A run that goes endless is summarised twice; bank only what is new
+  save.coins += summary.coinsEarned - committed.coins;
+  save.stats.totalKills += summary.kills - committed.kills;
+  committed = { coins: summary.coinsEarned, kills: summary.kills };
   if (summary.coinsEarned > save.stats.maxCoinsRun) save.stats.maxCoinsRun = summary.coinsEarned;
   if (summary.time > save.bestTime) save.bestTime = summary.time;
   if (summary.kills > save.bestKills) save.bestKills = summary.kills;
@@ -594,6 +618,8 @@ function togglePause() {
 function toggleMute() {
   const muted = sound.toggleMute();
   $('btnMute').textContent = muted ? '🔇' : '🔊';
+  save.muted = muted;
+  writeSaveData(save);
   if (!muted && game.state === 'playing') sound.startBgm();
 }
 
@@ -611,6 +637,7 @@ function startNewRun() {
   $('chestModal').classList.add('hidden');
   $('hud').classList.remove('hidden');
   sound.ensureContext();
+  committed = { coins: 0, kills: 0 };
   game.startRun(selectedCharId, selectedMapId, save.upgrades);
 }
 
@@ -666,6 +693,7 @@ $('avatarInput').addEventListener('change', (e) => {
   e.target.value = '';
 });
 $('btnClearAvatar').addEventListener('click', () => {
+  showAvatarMessage(null);
   save.customAvatar = null;
   writeSaveData(save);
   loadCustomAvatarFromSave();
@@ -694,8 +722,15 @@ $('btnMute').addEventListener('click', toggleMute);
 $('btnPause').addEventListener('click', togglePause);
 $('btnBurst').addEventListener('click', () => game.tryTriggerFullBurst());
 $('btnResume').addEventListener('click', togglePause);
-$('btnRestartPause').addEventListener('click', startNewRun);
-$('btnQuitTitle').addEventListener('click', returnToTitle);
+// Leaving mid-run still keeps what was earned
+$('btnRestartPause').addEventListener('click', () => {
+  commitRunRecords(game.getRunSummary());
+  startNewRun();
+});
+$('btnQuitTitle').addEventListener('click', () => {
+  commitRunRecords(game.getRunSummary());
+  returnToTitle();
+});
 $('btnPlayAgain').addEventListener('click', startNewRun);
 $('btnSummaryTitle').addEventListener('click', returnToTitle);
 $('btnEndless').addEventListener('click', () => {
@@ -708,6 +743,10 @@ $('btnChestClaim').addEventListener('click', () => {
 });
 
 // Initialize!
+if (save.muted) {
+  sound.setMuted(true);
+  $('btnMute').textContent = '🔇';
+}
 loadCustomAvatarFromSave();
 applyI18n();
 startTitleAnimation();

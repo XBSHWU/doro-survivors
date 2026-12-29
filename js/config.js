@@ -15,6 +15,9 @@ export const I18N = {
     codexBtn: '成就與超武圖鑑',
     customImgBtn: '自訂 Doro 圖片',
     customImgClear: '恢復預設 Doro',
+    avatarTooBig: '圖片太大，請選 15 MB 以內的檔案',
+    avatarBadFile: '無法讀取這個檔案，請換一張圖片',
+    avatarNoSpace: '瀏覽器儲存空間不足，頭像沒有存起來',
     customImgActive: '已套用自訂圖片',
     bestTime: '最長存活',
     bestKills: '最高擊殺',
@@ -94,6 +97,9 @@ export const I18N = {
     codexBtn: 'Codex & Achievements',
     customImgBtn: 'Custom Doro Image',
     customImgClear: 'Reset Default Doro',
+    avatarTooBig: 'Image is too large. Choose one under 15 MB',
+    avatarBadFile: 'Could not read that file. Try another image',
+    avatarNoSpace: 'Browser storage is full, so the avatar was not saved',
     customImgActive: 'Custom Avatar Active',
     bestTime: 'Best Time',
     bestKills: 'Max Kills',
@@ -353,8 +359,8 @@ export const WEAPONS = {
       en: '[EVOLVED] Relentless barrage of giant piercing golden mandarins bursting into star shards!',
     },
     levelTips: {
-      zh: ['發射 1 顆旋轉橘子', '橘子數量 +1，傷害 +25%', '穿透力 +1，飛行速度提升', '橘子數量 +1，冷卻縮短', '傷害 +35%，命中微幅擊退', '橘子數量 +1，穿透力 +1', '冷卻大幅縮短，傷害 +30%', '滿級！橘子數量 +2，可與【橘子提籃】進化'],
-      en: ['Throws 1 spinning mandarin', '+1 Mandarin, +25% Damage', '+1 Pierce, faster speed', '+1 Mandarin, lower cooldown', '+35% Damage & knockback', '+1 Mandarin, +1 Pierce', 'Much faster cooldown, +30% Damage', 'MAX! +2 Mandarins. Evolves with Orange Basket'],
+      zh: ['發射 1 顆旋轉橘子', '橘子數量 +1，傷害 +29%', '穿透力 +1，飛行速度提升', '橘子數量 +1，冷卻縮短', '傷害 +15%，擊退增強', '橘子數量 +1，穿透力 +1', '傷害 +12%，冷卻縮短', '滿級！橘子數量 +3，可與【橘子提籃】進化'],
+      en: ['Throws 1 spinning mandarin', '+1 Mandarin, +29% Damage', '+1 Pierce, faster speed', '+1 Mandarin, lower cooldown', '+15% Damage & knockback', '+1 Mandarin, +1 Pierce', '+12% Damage, lower cooldown', 'MAX! +3 Mandarins. Evolves with Orange Basket'],
     },
   },
   orbit: {
@@ -376,8 +382,8 @@ export const WEAPONS = {
       en: '[EVOLVED] Permanent dual-ring high-speed Doro & Golden Orange blender!',
     },
     levelTips: {
-      zh: ['召喚 2 顆環繞橘子', '環繞數量 +1，半徑加大', '傷害 +30%，旋轉加速', '環繞數量 +1，持續更久', '傷害 +30%，擊退增強', '環繞數量 +1，旋轉加速', '半徑加大，傷害 +35%', '滿級！環繞數量 +2，可與【天使光環】進化'],
-      en: ['Summons 2 orbiting mandarins', '+1 Orb, larger radius', '+30% Damage, faster spin', '+1 Orb, longer duration', '+30% Damage, stronger knockback', '+1 Orb, faster spin', 'Larger radius, +35% Damage', 'MAX! +2 Orbs. Evolves with Angel Halo'],
+      zh: ['召喚 2 顆環繞橘子', '環繞數量 +1，半徑加大', '環繞數量 +1，傷害 +22%', '環繞數量 +1，持續更久', '傷害 +15%，持續更久', '環繞數量 +1，旋轉加速', '環繞數量 +1，半徑加大', '滿級！環繞數量 +1，可與【天使光環】進化'],
+      en: ['Summons 2 orbiting mandarins', '+1 Orb, larger radius', '+1 Orb, +22% Damage', '+1 Orb, longer duration', '+15% Damage, longer duration', '+1 Orb, faster spin', '+1 Orb, larger radius', 'MAX! +1 Orb. Evolves with Angel Halo'],
     },
   },
   beam: {
@@ -399,8 +405,8 @@ export const WEAPONS = {
       en: '[EVOLVED] Rapid chain of colossal cyan-pink orbital cannons scorching the battlefield!',
     },
     levelTips: {
-      zh: ['降下 1 道伊甸聖光', '光柱數量 +1，範圍擴大', '傷害 +35%，冷卻縮短', '光柱數量 +1', '傷害 +40%，爆炸半徑擴大', '光柱數量 +1，冷卻縮短', '傷害 +40%，暴擊率提高', '滿級！光柱 +2，可與【伊甸充能核】進化'],
-      en: ['Calls 1 orbital pink beam', '+1 Beam, bigger blast', '+35% Damage, lower cooldown', '+1 Beam', '+40% Damage, wider AoE', '+1 Beam, lower cooldown', '+40% Damage, higher crit', 'MAX! +2 Beams. Evolves with Eden Core'],
+      zh: ['降下 1 道伊甸聖光', '光柱數量 +1，範圍擴大', '傷害 +23%，冷卻縮短', '光柱數量 +1', '傷害 +16%，爆炸半徑擴大', '光柱數量 +1，冷卻縮短', '傷害 +12%，冷卻縮短', '滿級！光柱 +2，可與【伊甸充能核】進化'],
+      en: ['Calls 1 orbital pink beam', '+1 Beam, bigger blast', '+23% Damage, lower cooldown', '+1 Beam', '+16% Damage, wider AoE', '+1 Beam, lower cooldown', '+12% Damage, lower cooldown', 'MAX! +2 Beams. Evolves with Eden Core'],
     },
   },
   nova: {
@@ -422,8 +428,8 @@ export const WEAPONS = {
       en: '[EVOLVED] Triple cascading sakura shockwaves that slow & obliterate entire swarms!',
     },
     levelTips: {
-      zh: ['釋放基礎粉紅衝擊波', '範圍 +20%，傷害 +25%', '冷卻縮短，擊退增強', '範圍 +20%，傷害 +30%', '雙重連震效果！', '傷害 +35%，冷卻縮短', '範圍 +25%，附帶短暫減速', '滿級！巨型衝擊波，可與【粉紅緞帶】進化'],
-      en: ['Emits a pink shockwave pulse', '+20% Radius, +25% Damage', 'Faster cooldown & knockback', '+20% Radius, +30% Damage', 'Double pulse ripple!', '+35% Damage, lower cooldown', '+25% Radius & enemy slow', 'MAX! Massive wave. Evolves with Pink Ribbon'],
+      zh: ['釋放基礎粉紅衝擊波', '範圍 +13%，傷害 +29%', '傷害 +23%，冷卻縮短', '範圍 +10%，傷害 +19%', '雙重連震效果！', '傷害 +14%，冷卻縮短', '範圍 +8%，附帶短暫減速', '滿級！傷害 +11%，可與【粉紅緞帶】進化'],
+      en: ['Emits a pink shockwave pulse', '+13% Radius, +29% Damage', '+23% Damage, lower cooldown', '+10% Radius, +19% Damage', 'Double pulse ripple!', '+14% Damage, lower cooldown', '+8% Radius & enemy slow', 'MAX! +11% Damage. Evolves with Pink Ribbon'],
     },
   },
   minidoro: {
@@ -445,8 +451,8 @@ export const WEAPONS = {
       en: '[EVOLVED] Endless stampede of Crowned Mini-Doros triggering chain explosions!',
     },
     levelTips: {
-      zh: ['放出 2 隻追蹤小 Doro', '小 Doro 數量 +1，跑速更快', '傷害 +30%，爆炸範圍加大', '小 Doro 數量 +2', '冷卻縮短，傷害 +35%', '小 Doro 數量 +2', '穿透 1 次後再引爆！', '滿級！大量小 Doro，可與【疾走肉球】進化'],
-      en: ['Spawns 2 homing Mini-Doros', '+1 Mini-Doro, faster sprint', '+30% Damage, bigger pop', '+2 Mini-Doros', 'Lower cooldown, +35% Damage', '+2 Mini-Doros', 'Bounces once before exploding!', 'MAX! Huge squad. Evolves with Turbo Paws'],
+      zh: ['放出 2 隻追蹤小 Doro', '小 Doro 數量 +1，跑速更快', '小 Doro 數量 +1，傷害 +21%', '小 Doro 數量 +1，傷害 +17%', '小 Doro 數量 +1，傷害 +15%', '小 Doro 數量 +1，傷害 +13%', '可命中 2 個目標！', '滿級！小 Doro 數量 +1，可與【疾走肉球】進化'],
+      en: ['Spawns 2 homing Mini-Doros', '+1 Mini-Doro, faster sprint', '+1 Mini-Doro, +21% Damage', '+1 Mini-Doro, +17% Damage', '+1 Mini-Doro, +15% Damage', '+1 Mini-Doro, +13% Damage', 'Each one can hit 2 targets!', 'MAX! +1 Mini-Doro. Evolves with Turbo Paws'],
     },
   },
   juice: {
@@ -468,8 +474,8 @@ export const WEAPONS = {
       en: '[EVOLVED] Colossal boiling citrus sea that slows and melts swarms!',
     },
     levelTips: {
-      zh: ['投擲 1 瓶橘子汁', '瓶數 +1，區域半徑擴大', '持續傷害 +30%，時間延長', '瓶數 +1', '區域擴大，附帶輕微減速', '傷害 +35%，冷卻縮短', '瓶數 +1，領域範圍更大', '滿級！漫天橘子汁，可與【橘香磁鐵】進化'],
-      en: ['Tosses 1 orange juice flask', '+1 Flask, wider pool', '+30% DoT, longer duration', '+1 Flask', 'Wider pool & slight slow', '+35% Damage, lower cooldown', '+1 Flask, larger splash', 'MAX! Citrus rain. Evolves with Citrus Magnet'],
+      zh: ['投擲 1 瓶橘子汁', '瓶數 +1，區域半徑擴大', '持續傷害 +24%，時間延長', '瓶數 +1', '區域擴大，附帶減速', '瓶數 +1，傷害 +14%', '傷害 +12%，領域範圍更大', '滿級！瓶數 +1，可與【橘香磁鐵】進化'],
+      en: ['Tosses 1 orange juice flask', '+1 Flask, wider pool', '+24% DoT, longer duration', '+1 Flask', 'Wider pool & slow', '+1 Flask, +14% Damage', '+12% Damage, wider pool', 'MAX! +1 Flask. Evolves with Citrus Magnet'],
     },
   },
   // === 3 NEW v2.0 WEAPONS ===
@@ -492,8 +498,8 @@ export const WEAPONS = {
       en: '[EVOLVED] Full 360° crimson Judgement Cuts shredding the entire screen!',
     },
     levelTips: {
-      zh: ['向前揮出一道緋紅斬擊', '斬擊範圍 +20%，傷害 +25%', '前後雙向斬擊！', '冷卻縮短，暴擊傷害提升', '斬擊範圍大幅擴大，傷害 +35%', '連斬次數 +1', '傷害 +40%，強力擊退', '滿級！巨大雙重劍氣，可與【粉紅緞帶】進化'],
-      en: ['Slashes forward in a crimson arc', '+20% Arc, +25% Damage', 'Slashes both front & back!', 'Faster cooldown & crit', 'Much larger arc, +35% Damage', '+1 Combo slash', '+40% Damage & knockback', 'MAX! Twin huge arcs. Evolves with Pink Ribbon'],
+      zh: ['向前揮出一道緋紅斬擊', '斬擊範圍 +12%，傷害 +29%', '前後雙向斬擊！', '傷害 +19%，冷卻縮短', '斬擊範圍擴大，傷害 +16%', '傷害 +14%，冷卻縮短', '傷害 +12%，斬擊範圍擴大', '滿級！傷害 +11%，可與【粉紅緞帶】進化'],
+      en: ['Slashes forward in a crimson arc', '+12% Range, +29% Damage', 'Slashes both front & back!', '+19% Damage, lower cooldown', 'Longer range, +16% Damage', '+14% Damage, lower cooldown', '+12% Damage, longer range', 'MAX! +11% Damage. Evolves with Pink Ribbon'],
     },
   },
   meteor: {
@@ -515,8 +521,8 @@ export const WEAPONS = {
       en: '[EVOLVED] Drops Solar Mandarins that shatter into 6 blazing meteor fragments!',
     },
     levelTips: {
-      zh: ['降下 1 顆燃燒橘子隕石', '爆炸半徑 +22%，傷害 +30%', '隕石數量 +1', '冷卻縮短，傷害 +30%', '落地留下一圈炙熱火花', '隕石數量 +1，半徑擴大', '傷害 +45%，震飛周圍萊徹', '滿級！隕石雨降臨，可與【天使光環】進化'],
-      en: ['Drops 1 blazing orange meteor', '+22% Blast radius, +30% Damage', '+1 Meteor', 'Lower cooldown, +30% Damage', 'Leaves fiery sparks on impact', '+1 Meteor, wider blast', '+45% Damage & shockwave', 'MAX! Meteor storm. Evolves with Angel Halo'],
+      zh: ['降下 1 顆燃燒橘子隕石', '爆炸半徑 +10%，傷害 +28%', '隕石數量 +1', '傷害 +18%，冷卻縮短', '傷害 +15%，爆炸半徑擴大', '隕石數量 +1，半徑擴大', '傷害 +12%，冷卻縮短', '滿級！隕石數量 +1，可與【天使光環】進化'],
+      en: ['Drops 1 blazing orange meteor', '+10% Blast radius, +28% Damage', '+1 Meteor', '+18% Damage, lower cooldown', '+15% Damage, wider blast', '+1 Meteor, wider blast', '+12% Damage, lower cooldown', 'MAX! +1 Meteor. Evolves with Angel Halo'],
     },
   },
   turret: {
@@ -538,8 +544,8 @@ export const WEAPONS = {
       en: '[EVOLVED] Twin-barrel Modernia drone fleet firing piercing cyan-pink laser storms!',
     },
     levelTips: {
-      zh: ['部署 1 座 Doro 機槍砲台', '砲台射速大幅提升', '同時存在砲台上限 +1', '子彈傷害 +35%，射程擴大', '子彈穿透力 +1', '砲台上限 +1，持續更久', '射速與傷害 +35%', '滿級！滿場機槍火力網，可與【橘子提籃】進化'],
-      en: ['Deploys 1 Doro Gun Turret', 'Much faster turret fire rate', '+1 Max active turret', '+35% Bullet damage & range', '+1 Bullet pierce', '+1 Max turret, longer duration', '+35% Fire rate & damage', 'MAX! Bullet hell net. Evolves with Orange Basket'],
+      zh: ['部署 1 座 Doro 機槍砲台', '子彈傷害 +27%，射速提升', '同時存在砲台上限 +1', '子彈傷害 +18%，射速提升', '子彈穿透力 +1', '砲台上限 +1，持續更久', '子彈傷害 +12%，射速提升', '滿級！子彈傷害 +10%，可與【橘子提籃】進化'],
+      en: ['Deploys 1 Doro Gun Turret', '+27% Bullet damage, faster fire', '+1 Max active turret', '+18% Bullet damage, faster fire', '+1 Bullet pierce', '+1 Max turret, longer duration', '+12% Bullet damage, faster fire', 'MAX! +10% Bullet damage. Evolves with Orange Basket'],
     },
   },
 };
@@ -600,6 +606,7 @@ export function loadSaveData() {
     bestTime: 0,
     bestKills: 0,
     lang: 'zh',
+    muted: false,
     customAvatar: null,
     upgrades: { might: 0, maxHp: 0, speed: 0, xpGain: 0, rerolls: 0, revive: 0 },
     claimedAchievements: [],
@@ -637,5 +644,8 @@ export function loadSaveData() {
 export function writeSaveData(data) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-  } catch (_) {}
+    return true;
+  } catch (_) {
+    return false;
+  }
 }

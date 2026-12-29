@@ -37,6 +37,7 @@ html, body {
   display: block;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   touch-action: none;
 }
 
@@ -474,13 +475,13 @@ html, body {
   background: radial-gradient(circle at 50% 35%, rgba(44, 18, 66, 0.88), rgba(10, 6, 20, 0.94));
   backdrop-filter: blur(8px);
   display: flex;
-  align-items: center;
-  justify-content: center;
   padding: 16px;
   overflow-y: auto;
 }
 
+/* margin:auto centres short cards but keeps the top of tall ones reachable */
 .title-card, .modal-card {
+  margin: auto;
   width: min(920px, 96vw);
   background: var(--panel);
   border: 1.5px solid var(--panel-border);
@@ -688,7 +689,7 @@ html, body {
   max-height: 52vh;
   overflow-y: auto;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(310px, 100%), 1fr));
   gap: 10px;
   padding-right: 4px;
 }
@@ -1316,4 +1317,22 @@ html, body {
 .modal-actions.vertical {
   flex-direction: column;
   margin-top: 18px;
+}
+
+.avatar-msg {
+  position: absolute;
+  top: 46px;
+  right: 10px;
+  z-index: 4;
+  max-width: 80%;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(14, 7, 26, 0.85);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gold);
+}
+
+.avatar-msg:empty {
+  display: none;
 }

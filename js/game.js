@@ -17,6 +17,7 @@ import {
 
 const MAX_ENEMIES = 260;
 const MAX_GEMS = 280;
+const MAX_PICKUPS = 60; // chests are never removed
 const MAX_PARTICLES = 320;
 const MAX_DAMAGE_NUMS = 90;
 
@@ -32,7 +33,7 @@ export class DoroGame {
     this.customImg = null;
 
     this.keys = new Set();
-    this.pointer = { active: false, originX: 0, originY: 0, x: 0, y: 0, dx: 0, dy: 0 };
+    this.pointer = { active: false, id: null, originX: 0, originY: 0, x: 0, y: 0, dx: 0, dy: 0 };
 
     this.width = window.innerWidth;
     this.height = window.innerHeight;
@@ -66,6 +67,8 @@ export class DoroGame {
 
       if (k === ' ' && this.state === 'playing') {
         this.tryTriggerFullBurst();
+      } else if (e.repeat) {
+        return;
       } else if ((k === 'p' || k === 'escape') && (this.state === 'playing' || this.state === 'paused')) {
         this.cb.onTogglePause?.();
       } else if (k === 'm') {
@@ -73,17 +76,22 @@ export class DoroGame {
       }
     });
 
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this._autoPause();
+    });
     window.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
     window.addEventListener('blur', () => {
       this.keys.clear();
       this.pointer.active = false;
       this.pointer.dx = 0;
       this.pointer.dy = 0;
+      this._autoPause();
     });
 
     this.canvas.addEventListener('pointerdown', (e) => {
-      if (this.state !== 'playing') return;
+      if (this.state !== 'playing' || this.pointer.active) return;
       this.pointer.active = true;
+      this.pointer.id = e.pointerId;
       this.pointer.originX = e.clientX;
       this.pointer.originY = e.clientY;
       this.pointer.x = e.clientX;
@@ -94,7 +102,7 @@ export class DoroGame {
     });
 
     window.addEventListener('pointermove', (e) => {
-      if (!this.pointer.active) return;
+      if (!this.pointer.active || e.pointerId !== this.pointer.id) return;
       this.pointer.x = e.clientX;
       this.pointer.y = e.clientY;
       const dx = e.clientX - this.pointer.originX;
@@ -110,7 +118,8 @@ export class DoroGame {
       }
     });
 
-    const releasePointer = () => {
+    const releasePointer = (e) => {
+      if (e.pointerId !== this.pointer.id) return;
       this.pointer.active = false;
       this.pointer.dx = 0;
       this.pointer.dy = 0;
@@ -197,6 +206,10 @@ export class DoroGame {
     this.nextEndlessFever = 390;
     this.hudTimer = 0;
 
+    // Dialogs earned this frame; opened one at a time by _openNextDialog()
+    this.pendingLevelUps = 0;
+    this.pendingChests = 0;
+
     this.state = 'playing';
     this.keys.clear();
     this.pointer.active = false;
@@ -233,19 +246,29 @@ export class DoroGame {
     }
   }
 
+  _autoPause() {
+    if (this.state === 'playing') this.cb.onTogglePause?.();
+    else sound.stopBgm(); // a dialog is open; resume() restarts the music
+  }
+
   resume() {
     if (this.state === 'paused' || this.state === 'modal') {
       this.state = 'playing';
       this.lastFrameTime = performance.now();
       sound.startBgm();
+      this._openNextDialog();
     }
   }
 
   enterEndlessMode() {
     this.endless = true;
+    // Count from now, or a late start would spawn every missed boss at once
+    this.nextEndlessBoss = this.time + 60;
+    this.nextEndlessFever = this.time + 90;
     this.state = 'playing';
     this.lastFrameTime = performance.now();
     sound.startBgm();
+    this._openNextDialog();
   }
 
   getStats() {
@@ -332,6 +355,9 @@ export class DoroGame {
   }
 
   _loop(now) {
+    // Schedule first so one bad frame cannot stop the game for good
+    this.rafId = requestAnimationFrame((t) => this._loop(t));
+
     const dt = Math.min(0.05, (now - this.lastFrameTime) / 1000);
     this.lastFrameTime = now;
 
@@ -341,8 +367,6 @@ export class DoroGame {
     if (this.state !== 'idle') {
       this._render();
     }
-
-    this.rafId = requestAnimationFrame((t) => this._loop(t));
   }
 
   _update(dt) {
@@ -384,8 +408,9 @@ export class DoroGame {
         );
       }
     } else {
-      p.vx *= 0.72;
-      p.vy *= 0.72;
+      const friction = Math.pow(0.72, dt * 60);
+      p.vx *= friction;
+      p.vy *= friction;
       p.moving = false;
     }
 
@@ -460,6 +485,29 @@ export class DoroGame {
     if (this.hudTimer <= 0) {
       this.hudTimer = 0.08;
       this._emitHud();
+    }
+
+    this._openNextDialog();
+  }
+
+  // Level-ups and chests wait here so they never overwrite each other or a finished run
+  _openNextDialog() {
+    const p = this.player;
+    while (this.state === 'playing' && this.pendingLevelUps > 0) {
+      this.pendingLevelUps -= 1;
+      const choices = this._generateUpgradeChoices(3);
+      if (choices.length > 0) {
+        this.state = 'modal';
+        this._emitHud();
+        this.cb.onLevelUp?.(choices, p.rerollsLeft);
+      } else {
+        p.hp = Math.min(p.maxHp, p.hp + 25);
+        this.coinsEarned += 20;
+      }
+    }
+    if (this.state === 'playing' && this.pendingChests > 0) {
+      this.pendingChests -= 1;
+      this._openChest();
     }
   }
 
@@ -571,9 +619,13 @@ export class DoroGame {
     this._spawnEnemy(type, 520);
   }
 
+  _offscreenDist() {
+    return Math.max(this.width, this.height) * 0.56 + 70 + Math.random() * 90;
+  }
+
   _spawnEnemy(type, forcedDist = null) {
     const a = Math.random() * Math.PI * 2;
-    const dist = forcedDist || (Math.max(this.width, this.height) * 0.56 + 70 + Math.random() * 90);
+    const dist = forcedDist || this._offscreenDist();
     this._spawnEnemyAt(type, this.player.x + Math.cos(a) * dist, this.player.y + Math.sin(a) * dist);
   }
 
@@ -689,7 +741,7 @@ export class DoroGame {
       if (roll < 0.42) this.pickups.push({ kind: 'heal', x: pr.x, y: pr.y, bob: 0 });
       else if (roll < 0.72) this.pickups.push({ kind: 'magnet', x: pr.x, y: pr.y, bob: 0 });
       else this.pickups.push({ kind: 'bomb', x: pr.x, y: pr.y, bob: 0 });
-      this.coinsEarned += 8;
+      this.coinsEarned += this.feverTimer > 0 ? 16 : 8;
       for (let k = 0; k < 10; k++) {
         const a = Math.random() * Math.PI * 2;
         this._spawnParticle(pr.x, pr.y, Math.cos(a) * 120, Math.sin(a) * 120, '#ff9f1c', 4.5, 0.45);
@@ -825,7 +877,7 @@ export class DoroGame {
   _fireMandarins(w, stats) {
     const p = this.player;
     const count = w.evolved ? 5 : 1 + Math.floor(w.level / 2) + (w.level >= 8 ? 2 : 0);
-    const dmg = (w.evolved ? 48 : 16 + w.level * 6.5) * stats.might;
+    const dmg = (w.evolved ? 62 : 16 + w.level * 6.5) * stats.might;
     const pierce = w.evolved ? 6 : 1 + (w.level >= 3 ? 1 : 0) + (w.level >= 6 ? 1 : 0);
     const speed = w.evolved ? 560 : 420 + w.level * 16;
     const radius = (w.evolved ? 16 : 11) * stats.area;
@@ -936,8 +988,8 @@ export class DoroGame {
 
   _fireMiniDoros(w, stats) {
     const p = this.player;
-    const count = w.evolved ? 7 : 2 + Math.floor(w.level * 0.85);
-    const dmg = (w.evolved ? 52 : 20 + w.level * 7) * stats.might;
+    const count = w.evolved ? 9 : 2 + Math.floor(w.level * 0.85);
+    const dmg = (w.evolved ? 78 : 20 + w.level * 7) * stats.might;
     const speed = w.evolved ? 380 : 270 + w.level * 14;
 
     for (let i = 0; i < count; i++) {
@@ -955,10 +1007,10 @@ export class DoroGame {
 
   _fireJuicePools(w, stats) {
     const p = this.player;
-    const count = w.evolved ? 4 : 1 + Math.floor(w.level / 2);
-    const radius = (w.evolved ? 105 : 54 + w.level * 7) * stats.area;
-    const dmg = (w.evolved ? 28 : 9 + w.level * 4) * stats.might;
-    const duration = w.evolved ? 5.5 : 3.2 + w.level * 0.35;
+    const count = w.evolved ? 6 : 1 + Math.floor(w.level / 2);
+    const radius = (w.evolved ? 130 : 54 + w.level * 7) * stats.area;
+    const dmg = (w.evolved ? 46 : 9 + w.level * 4) * stats.might;
+    const duration = w.evolved ? 6 : 3.2 + w.level * 0.35;
 
     for (let i = 0; i < count; i++) {
       const target = this.enemies[Math.floor(Math.random() * this.enemies.length)];
@@ -1131,7 +1183,8 @@ export class DoroGame {
         if (target) {
           const ang = Math.atan2(target.y - tr.y, target.x - tr.x);
           tr.aimAngle = ang;
-          tr.fireCd = (tr.evolved ? 0.14 : Math.max(0.22, 0.46 - tr.level * 0.03)) * stats.cooldownMult;
+          // Carry the overshoot so fire rate does not depend on frame rate
+          tr.fireCd = Math.max(-dt, tr.fireCd) + (tr.evolved ? 0.14 : Math.max(0.22, 0.46 - tr.level * 0.03)) * stats.cooldownMult;
           const dmg = (tr.evolved ? 30 : 12 + tr.level * 4.5) * stats.might;
           const shots = tr.evolved ? [-0.08, 0.08] : [0];
           for (const off of shots) {
@@ -1376,7 +1429,7 @@ export class DoroGame {
       if (!this.enemies.some((o) => o.isBoss) && this.player.burstTimer <= 0) {
         sound.intenseMode = false;
       }
-      if (e.isFinalBoss && !this.victoryTriggered) {
+      if (e.isFinalBoss && !this.victoryTriggered && this.state === 'playing') {
         this.victoryTriggered = true;
         this.state = 'victory';
         sound.playEvolve();
@@ -1404,6 +1457,8 @@ export class DoroGame {
 
   _updateEnemies(dt) {
     const p = this.player;
+    // Must stay beyond _offscreenDist(), or new enemies are recycled on arrival
+    const recycleDist = Math.max(1150, Math.max(this.width, this.height) * 0.56 + 400);
 
     // Read the length live: a revive triggered in this loop removes nearby enemies
     for (let i = 0; i < this.enemies.length; i++) {
@@ -1419,10 +1474,11 @@ export class DoroGame {
       const dy = p.y - e.y;
       const dist = Math.hypot(dx, dy) || 1;
 
-      if (!e.isBoss && dist > 1150) {
+      if (!e.isBoss && dist > recycleDist) {
         const a = Math.random() * Math.PI * 2;
-        e.x = p.x + Math.cos(a) * 620;
-        e.y = p.y + Math.sin(a) * 620;
+        const d = this._offscreenDist();
+        e.x = p.x + Math.cos(a) * d;
+        e.y = p.y + Math.sin(a) * d;
         continue;
       }
 
@@ -1549,7 +1605,7 @@ export class DoroGame {
 
   _damagePlayer(amount) {
     const p = this.player;
-    if (p.invuln > 0) return;
+    if (p.invuln > 0 || this.state !== 'playing') return;
     p.hp -= Math.round(amount);
     p.invuln = 0.68;
     p.hurtFlash = 0.35;
@@ -1583,8 +1639,18 @@ export class DoroGame {
 
   _spawnGem(x, y, value) {
     if (this.gems.length >= MAX_GEMS) {
-      const target = this.gems[Math.floor(Math.random() * this.gems.length)];
-      if (target) { target.value += value; return; }
+      // Bring the farthest gem here so late-game kills still drop XP nearby
+      const p = this.player;
+      let far = this.gems[0];
+      let farD2 = -1;
+      for (const g of this.gems) {
+        const d2 = (g.x - p.x) ** 2 + (g.y - p.y) ** 2;
+        if (!g.magnetized && d2 > farD2) { farD2 = d2; far = g; }
+      }
+      far.x = x;
+      far.y = y;
+      far.value += value;
+      return;
     }
     this.gems.push({ x, y, value, magnetized: false });
   }
@@ -1614,26 +1680,21 @@ export class DoroGame {
   _gainXp(amount) {
     const p = this.player;
     p.xp += amount;
-    if (p.xp >= p.xpToNext) {
+    while (p.xp >= p.xpToNext) {
       p.xp -= p.xpToNext;
       p.level += 1;
       p.xpToNext = Math.round(12 + p.level * 9 + Math.pow(p.level, 1.38) * 3.2);
       sound.playLevelUp();
-
-      const choices = this._generateUpgradeChoices(3);
-      if (choices.length > 0) {
-        this.state = 'modal';
-        this._emitHud();
-        this.cb.onLevelUp?.(choices, p.rerollsLeft);
-      } else {
-        p.hp = Math.min(p.maxHp, p.hp + 25);
-        this.coinsEarned += 20;
-      }
+      this.pendingLevelUps += 1;
     }
   }
 
   _updatePickups(dt) {
     const p = this.player;
+    if (this.pickups.length > MAX_PICKUPS) {
+      const oldest = this.pickups.findIndex((pk) => pk.kind !== 'chest');
+      if (oldest !== -1) this.pickups.splice(oldest, 1);
+    }
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const pk = this.pickups[i];
       pk.bob += dt * 4.5;
@@ -1661,7 +1722,7 @@ export class DoroGame {
             }
           }
         } else if (pk.kind === 'chest') {
-          this._openChest();
+          this.pendingChests += 1;
         }
       }
     }
@@ -1870,6 +1931,7 @@ export class DoroGame {
 
     // 4. Pickups
     for (const pk of this.pickups) {
+      if (Math.abs(pk.x - camX) > this.width * 0.6 || Math.abs(pk.y - camY) > this.height * 0.6) continue;
       const by = Math.sin(pk.bob) * 4;
       ctx.save();
       ctx.translate(pk.x, pk.y + by);
