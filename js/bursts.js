@@ -17,9 +17,11 @@ function hit(game, e, stats, damage, bossDamage, knockback = 0, angle = 0) {
   game._damageEnemy(e, (e.isBoss ? bossDamage : damage) * stats.might, 'burst', knockback, angle);
 }
 
-/** Copy first: a hit can remove any number of enemies */
+/** Copy first: a hit can remove any number of enemies. Bosses lead, so a cap never skips them */
+const bossesFirst = (list) => list.sort((a, b) => b.isBoss - a.isBoss);
+
 function enemiesNear(game, x, y, radius) {
-  return game.enemies.filter((e) => e.hp > 0 && Math.hypot(e.x - x, e.y - y) <= radius + e.radius);
+  return bossesFirst(game.enemies.filter((e) => e.hp > 0 && Math.hypot(e.x - x, e.y - y) <= radius + e.radius));
 }
 
 /** `most` keeps small, frequent hits from growing without limit in a packed crowd */
@@ -34,7 +36,7 @@ function hitLine(game, stats, x, y, angle, from, to, width, damage, bossDamage, 
   let count = 0;
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
-  for (const e of [...game.enemies]) {
+  for (const e of bossesFirst([...game.enemies])) {
     if (count >= most) return;
     const along = (e.x - x) * cos + (e.y - y) * sin;
     const aside = Math.abs((e.y - y) * cos - (e.x - x) * sin);
@@ -255,7 +257,8 @@ const flurry = {
   start: () => ({ volley: 0, left: 0, next: 0, cut: new Set(), lines: [] }),
   update(game, b, dt, stats) {
     const p = game.player;
-    if (b.volley < SLASH.volleys.length && b.t >= SLASH.volleys[b.volley]) {
+    // One volley at a time: late enemies would otherwise start several at once and lose cuts
+    if (b.left === 0 && b.volley < SLASH.volleys.length && b.t >= SLASH.volleys[b.volley]) {
       if (enemiesNear(game, p.x, p.y, SLASH.range).length > 0) {
         b.volley += 1;
         b.left = SLASH.cuts;

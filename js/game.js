@@ -389,7 +389,8 @@ export class DoroGame {
     // Schedule first so one bad frame cannot stop the game for good
     this.rafId = requestAnimationFrame((t) => this._loop(t));
 
-    const elapsed = (now - this.lastFrameTime) / 1000;
+    // resume() may set lastFrameTime a little after this frame's own timestamp
+    const elapsed = Math.max(0, (now - this.lastFrameTime) / 1000);
     const dt = Math.min(0.05, elapsed);
     this.lastFrameTime = now;
 
@@ -2066,7 +2067,9 @@ export class DoroGame {
     if (!p) return;
 
     ctx.save();
-    ctx.scale(this.dpr, this.dpr);
+    // Absolute, so a frame that failed half way cannot leave the picture shifted
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.globalAlpha = 1;
 
     const shake = this.settings.shake ? this.shake : 0;
     const view = this._cameraView();
