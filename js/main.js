@@ -62,6 +62,7 @@ function ignoreStrayClicks(id) {
 
 function showDialog(id) {
   ignoreStrayClicks(id);
+  hideFullBurstCutIn(); // it would cover the dialog
   if (openDialogs.some((d) => d.id === id)) return;
   openDialogs.push({ id, returnTo: document.activeElement });
   $(id).classList.remove('hidden');
@@ -76,6 +77,8 @@ function hideDialog(id) {
   const [{ returnTo }] = openDialogs.splice(i, 1);
   $(id).classList.add('hidden');
   refreshReachable();
+  if (openDialogs.length) ignoreStrayClicks(openDialogs[openDialogs.length - 1].id);
+  else if (!$('titleScreen').classList.contains('hidden')) ignoreStrayClicks('titleScreen');
   // Back in battle, keep focus off the buttons so Space only ever means burst
   if (openDialogs.length === 0 && $('titleScreen').classList.contains('hidden')) $('gameCanvas').focus({ preventScroll: true });
   else returnTo?.focus?.({ preventScroll: true });
@@ -458,6 +461,11 @@ function showBanner(i18nKey, style = 'pink') {
   bannerTimeout = setTimeout(() => el.classList.add('hidden'), 3000);
 }
 
+function hideFullBurstCutIn() {
+  clearTimeout(cutinTimeout);
+  $('burstCutin').classList.add('hidden');
+}
+
 function showFullBurstCutIn(char) {
   const wrap = $('burstCutin');
   drawBurstCutIn($('burstCanvas'), char.variant, customAvatarImg);
@@ -469,7 +477,7 @@ function showFullBurstCutIn(char) {
   void band.offsetWidth;
   band.style.animation = '';
   clearTimeout(cutinTimeout);
-  cutinTimeout = setTimeout(() => wrap.classList.add('hidden'), 1400);
+  cutinTimeout = setTimeout(hideFullBurstCutIn, 1400);
 }
 
 // ==================== LEVEL-UP MODAL (WITH REROLL & SKIP) ====================
@@ -576,12 +584,21 @@ function openChestModal({ rewards, bonusCoins }) {
 }
 
 // ==================== EDEN SHOP ====================
+/**
+ * Rebuilding a list drops keyboard focus; give it back to the same row.
+ * If that button is used up, wait on the dialog: moving on could buy something by accident.
+ */
+function refocusRow(list, index) {
+  const button = list.querySelectorAll('button')[index];
+  (button.disabled ? list.closest('.modal-card') : button).focus({ preventScroll: true });
+}
+
 function renderShop() {
   $('shopCoins').textContent = save.coins;
   const grid = $('shopGrid');
   grid.innerHTML = '';
 
-  META_UPGRADES.forEach((up) => {
+  META_UPGRADES.forEach((up, index) => {
     const lv = save.upgrades[up.id] || 0;
     const isMax = lv >= up.maxLevel;
     const cost = up.baseCost + lv * up.costStep;
@@ -610,6 +627,7 @@ function renderShop() {
       writeSaveData(save);
       sound.playLevelUp();
       renderShop();
+      refocusRow(grid, index);
       updateTitleMeta();
     });
     grid.appendChild(item);
@@ -623,7 +641,7 @@ function renderCodex() {
   // 1. Achievements panel
   const achPanel = $('achPanel');
   achPanel.innerHTML = '';
-  ACHIEVEMENTS.forEach((a) => {
+  ACHIEVEMENTS.forEach((a, index) => {
     const unlocked = a.check(save);
     const claimed = save.claimedAchievements.includes(a.id);
     const row = document.createElement('div');
@@ -646,6 +664,7 @@ function renderCodex() {
         writeSaveData(save);
         sound.playChest();
         renderCodex();
+        refocusRow(achPanel, index);
         updateTitleMeta();
       });
     }
@@ -826,6 +845,7 @@ function returnToTitle() {
   $('hud').classList.add('hidden');
   hideAllDialogs();
   $('titleScreen').classList.remove('hidden');
+  ignoreStrayClicks('titleScreen');
   $('btnStart').focus({ preventScroll: true });
   updateTitleMeta();
   startTitleAnimation();

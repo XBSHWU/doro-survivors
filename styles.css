@@ -297,7 +297,9 @@ html, body {
   border: 2px solid var(--pink);
   box-shadow: 0 0 24px rgba(255, 110, 180, 0.5);
   animation: bannerPop 0.3s ease-out;
-  white-space: nowrap;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  text-align: center;
 }
 
 .event-banner.danger {
@@ -1583,6 +1585,8 @@ html, body {
 
   .event-banner {
     top: 170px;
+    padding: 8px 16px;
+    border-radius: 20px;
   }
 }
 
@@ -1700,5 +1704,21 @@ html, body {
   .icon-btn:hover,
   .mini-pill-btn:hover {
     transform: none;
+  }
+}
+
+/* Smallest phones: keep long names and coin totals inside the dialog */
+@media (max-width: 380px) {
+  .modal-header,
+  .ach-row {
+    flex-wrap: wrap;
+  }
+
+  .ach-info {
+    flex-basis: 60%;
+  }
+
+  .ach-row .btn {
+    margin-left: auto;
   }
 }
