@@ -2,6 +2,8 @@
 // DORO SURVIVORS 2.0 — Procedural Canvas Sprite & Map Renderer
 // ============================================================
 
+import { queenDashLength } from './queen.js';
+
 // ==================== SPRITE CACHE ====================
 // Shadows and gradients are slow, so draw them once and reuse the picture.
 const SPRITE_SCALE = 2; // matches the highest pixel ratio the game renders at
@@ -1175,28 +1177,84 @@ function drawBossSprite(ctx, e, time, flash) {
     ctx.fillStyle = '#ffbe0b'; ctx.shadowColor = '#ff0054'; ctx.shadowBlur = 16;
     ctx.fillRect(-r * 0.45, -6, r * 0.9, 10);
   } else {
+    drawQueen(ctx, e, time, flash, pulse);
+  }
+}
+
+const QUEEN_COLORS = [
+  { frame: '#ff006e', star: '#ffbe0b', core: '#ff006e' },
+  { frame: '#c77dff', star: '#ff6eb4', core: '#a83bff' },
+  { frame: '#ff1744', star: '#ff9f1c', core: '#ff1744' },
+];
+
+/** She opens up phase by phase: calm, spinning blades, then burning spikes */
+function drawQueen(ctx, e, time, flash, pulse) {
+  const r = e.radius;
+  const q = e.queen; // absent on the still picture used for her shards
+  const phase = q?.phase || 1;
+  const alive = e.hp > 0;
+  const c = QUEEN_COLORS[phase - 1];
+  const spin = [1.2, 2.2, 3.6][phase - 1];
+
+  if (q && alive && q.mode === 'aim' && time >= q.shiftUntil) {
+    const len = queenDashLength(e);
     ctx.save();
-    ctx.rotate(time * 1.2);
-    ctx.strokeStyle = '#ff006e'; ctx.lineWidth = 3.5;
-    drawPolygon(ctx, 0, 0, r * 1.18, 6, 0); ctx.stroke();
+    ctx.rotate(Math.atan2(q.dirY, q.dirX));
+    ctx.fillStyle = `rgba(255, 23, 68, ${0.16 + Math.sin(time * 26) * 0.08})`;
+    ctx.fillRect(0, -r, len, r * 2);
+    ctx.strokeStyle = 'rgba(255, 90, 110, 0.9)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([14, 10]);
+    ctx.strokeRect(0, -r, len, r * 2);
+    ctx.setLineDash([]);
     ctx.restore();
+  }
 
-    ctx.save();
-    ctx.rotate(-time * 1.7);
-    ctx.strokeStyle = '#ffbe0b'; ctx.lineWidth = 2.5;
-    drawStar(ctx, 0, 0, 6, r * 1.05, r * 0.65); ctx.stroke();
-    ctx.restore();
+  if (phase >= 2) {
+    // Four orbiting blades
+    ctx.fillStyle = flash ? '#ffffff' : '#2a0f3d';
+    ctx.strokeStyle = c.frame;
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 4; i++) {
+      ctx.save();
+      ctx.rotate(time * spin * 0.6 + (i * Math.PI) / 2);
+      ctx.translate(r * 1.34, 0);
+      ctx.beginPath();
+      ctx.moveTo(r * 0.42, 0); ctx.lineTo(-r * 0.12, -r * 0.2); ctx.lineTo(0, 0); ctx.lineTo(-r * 0.12, r * 0.2);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+  }
 
-    ctx.fillStyle = flash ? '#ffffff' : '#1b0724';
-    ctx.strokeStyle = '#ff4d94'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.arc(0, 0, r * 0.68, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.save();
+  ctx.rotate(time * spin);
+  ctx.strokeStyle = c.frame; ctx.lineWidth = 3.5;
+  drawPolygon(ctx, 0, 0, r * 1.18, 6, 0); ctx.stroke();
+  ctx.restore();
 
-    const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, r * 0.45);
-    grad.addColorStop(0, '#ffffff');
-    grad.addColorStop(0.4, '#ff006e');
-    grad.addColorStop(1, 'rgba(255,0,110,0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath(); ctx.arc(0, 0, r * 0.48 * pulse, 0, Math.PI * 2); ctx.fill();
+  ctx.save();
+  ctx.rotate(-time * spin * 1.4);
+  ctx.strokeStyle = c.star; ctx.lineWidth = phase === 3 ? 4 : 2.5;
+  drawStar(ctx, 0, 0, phase === 3 ? 9 : 6, r * (phase === 3 ? 1.12 : 1.05), r * 0.65); ctx.stroke();
+  ctx.restore();
+
+  ctx.fillStyle = flash ? '#ffffff' : (phase === 3 ? '#3a0512' : '#1b0724');
+  ctx.strokeStyle = phase === 1 ? '#ff4d94' : c.frame; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.68, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+  const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, r * 0.48);
+  grad.addColorStop(0, '#ffffff');
+  grad.addColorStop(0.4, c.core);
+  grad.addColorStop(1, 'rgba(255, 0, 110, 0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.48 * pulse, 0, Math.PI * 2); ctx.fill();
+
+  // Shield while she changes phase: hits do nothing
+  if (q && alive && time < q.shiftUntil) {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(0, 0, r * (1.6 + Math.sin(time * 20) * 0.05), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   }
 }
 

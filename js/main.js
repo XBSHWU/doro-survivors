@@ -303,12 +303,22 @@ function updateHud(data) {
     $('bossName').textContent = data.boss.name[lang] || data.boss.name.zh;
     $('bossHpText').textContent = `${Math.ceil(data.boss.hp)} / ${data.boss.maxHp}`;
     $('bossHpFill').style.width = `${Math.max(0, (data.boss.hp / data.boss.maxHp) * 100)}%`;
+    renderBossMarks(data.boss.marks);
   } else {
     $('bossBarWrap').classList.add('hidden');
   }
 
   renderSlots($('weaponSlots'), data.weapons, WEAPONS, 6, true);
   renderSlots($('passiveSlots'), data.passives, PASSIVES, 6, false);
+}
+
+/** Lines on the boss bar where a new phase begins */
+function renderBossMarks(marks) {
+  const el = $('bossHpMarks');
+  const key = marks.join();
+  if (el.dataset.marks === key) return;
+  el.dataset.marks = key;
+  el.innerHTML = marks.map((m) => `<i style="left:${m * 100}%"></i>`).join('');
 }
 
 function renderSlots(container, ownedMap, defs, maxSlots, isWeapon) {
