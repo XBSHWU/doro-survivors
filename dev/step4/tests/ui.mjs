@@ -1,0 +1,15 @@
+import {boot} from './env.mjs';
+const T=await boot(process.argv[2]);const {$}=T;let bad=0;const F=1/60;
+const t=(n,f)=>{$('btnRestartPause').click();T.calm();document.hidden=false;let r;try{r=f(T.g)}catch(e){r='THREW '+e.stack.slice(0,200)}if(r!==true)bad++;console.log(r===true?'PASS':'FAIL',n,r===true?'':'-> '+r)};
+const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b)||`got ${JSON.stringify(a)} want ${JSON.stringify(b)}`;const all=(...c)=>c.find(x=>x!==true)??true;
+const hide=()=>{document.hidden=true;T.wl['d:visibilitychange'].forEach(f=>f());document.hidden=false};const leave=()=>(T.wl.pagehide||[]).forEach(f=>f());
+const bank=()=>[T.saved().coins,T.saved().stats.totalKills];
+t('closing mid-run banks once',g=>{const [c,k]=bank();g.coinsEarned=40;g.kills=7;hide();leave();leave();const b=bank();return eq([b[0]-c,b[1]-k],[40,7])});
+t('hide, come back, earn more, die: paid exactly',g=>{const [c,k]=bank();g.coinsEarned=40;g.kills=7;hide();const s=g.state;T.key('p');g.coinsEarned=100;g.kills=20;hide();g.coinsEarned=130;g.kills=25;g.player.invuln=0;g._damagePlayer(9999);leave();const b=bank();return all(eq(s,'paused'),eq([b[0]-c,b[1]-k],[130,25]))});
+t('hide in a dialog, in pause and at the result',g=>{const [c]=bank();g.coinsEarned=10;g.gems=[{x:0,y:0,value:15}];g._update(F);hide();$('btnSkipHeal').click();T.key('p');g.coinsEarned=20;hide();T.key('p');g.player.invuln=0;g._damagePlayer(9999);hide();leave();return eq(bank()[0]-c,20)});
+t('hide, then endless, then quit',g=>{const [c]=bank();g.coinsEarned=50;hide();T.key('p');g._declareVictory();$('btnEndless').click();g.coinsEarned=80;hide();T.key('p');T.key('p');$('btnQuitTitle').click();return eq(bank()[0]-c,80)});
+t('hiding on the title pays nothing',g=>{g.coinsEarned=5;$('btnQuitTitle').click();const b=bank();hide();leave();const r=eq(bank(),b);$('btnStart').click();return r});
+t('spending after a mid-run bank is not undone',g=>{g.coinsEarned=90;hide();const c=bank()[0];T.key('p');T.key('p');$('btnQuitTitle').click();const r=eq(bank()[0],c);$('btnStart').click();return r});
+t('focus: dialog card on open, canvas back in battle, opener for nested',g=>{const at=()=>document.activeElement;T.key('p');const a=at()===$('pauseModal').querySelector('.modal-card');$('btnSettingsPause').focus();$('btnSettingsPause').click();const b=[$('pauseModal').inert,$('settingsModal').inert,$('hud').inert];$('btnSettingsClose').click();const c=at()===$('btnSettingsPause');T.key('p');return all(eq(a,true),eq(b,[true,false,true]),eq(c,true),eq(at()===$('gameCanvas'),true),eq([$('hud').inert,$('gameCanvas').inert],[false,false]))});
+t('queued dialogs arm against stray clicks',g=>{g.gems=[{x:0,y:0,value:60}];g._update(F);$('levelUpModal').classList.remove('arming');$('upgradeGrid').children[0].click();return all(eq(T.open(),['levelUpModal']),eq($('levelUpModal').classList.contains('arming'),true),(()=>{while(T.open().length)$('upgradeGrid').children[0].click();return true})())});
+console.log(process.argv[2],'failed:',bad);
