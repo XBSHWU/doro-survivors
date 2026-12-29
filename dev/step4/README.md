@@ -16,3 +16,19 @@ Approved design:
   won 67 % on eden, 66 % on ark, 56 % on snow, about 105 runs each.
 Tests: copy tests/ to a scratch folder, copy js/ into new/js beside them, run `node X.mjs ./new`.
 Nothing goes into main before the user says so.
+
+## After step 4 (user, 12/30: "after the reset, optimise as much as you can, try everything you can think of")
+
+Work on the working branch only, until 12:00 Taiwan time. One idea per commit, so the user can refuse any of them.
+Never into main without asking. Old saves must keep loading. No outside services, no new dependencies.
+Finish step 4 first, then in this order:
+1. Measure before changing: frame time in heavy fights at 1080p and phone size, load time, memory over a long endless run.
+   Keep only changes with a measured gain.
+2. Balance: win rate per map and per character, weapons nobody picks or that win too much, coins per run.
+3. Feel: enemy variety over the 5 minutes, dead moments in the timeline, clearer hits and warnings, new sounds per boss.
+4. Layered music that follows the fight.
+5. Achievements for the three map bosses; how each map's enemies work shown in the codex.
+6. Difficulty tiers after the first win, and a daily challenge made from the date alone (no server).
+7. Offline use and "add to home screen" (manifest and service worker): check first that updates still arrive.
+8. Fresh review by an agent that wrote none of it, then fix what it proves.
+Drop an idea that does not test well, and say so in the report.
