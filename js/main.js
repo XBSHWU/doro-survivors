@@ -10,7 +10,9 @@ import {
   PASSIVES,
   META_UPGRADES,
   ACHIEVEMENTS,
+  STORAGE_KEY,
   loadSaveData,
+  readSaveData,
   writeSaveData,
 } from './config.js';
 import { sound } from './audio.js';
@@ -26,6 +28,7 @@ let bannerTimeout = null;
 let cutinTimeout = null;
 let activeUpgradeChoices = [];
 let customAvatarImg = null;
+let shownAvatar = null;
 let committed = { coins: 0, kills: 0 }; // already banked from the current run
 let unlockedBeforeRun = new Set();
 
@@ -41,6 +44,45 @@ function fmtTime(sec) {
   const ss = String(s % 60).padStart(2, '0');
   return `${mm}:${ss}`;
 }
+
+// ==================== SAVE, SHARED WITH OTHER TABS ====================
+const unsaved = []; // changes the browser refused to store, tried again with the next one
+
+/** Take over what other tabs stored; if nothing is readable, memory is the best copy left */
+function syncSave() {
+  const stored = readSaveData();
+  if (!stored) return;
+  Object.assign(save, stored);
+  unsaved.forEach((change) => change());
+}
+
+/**
+ * Every write goes through here: `change` edits `save` after it caught up with other tabs,
+ * so it must add to or check what is there. It returns false when there is nothing to do.
+ */
+function changeSave(change) {
+  syncSave();
+  if (change() === false) return false;
+  if (writeSaveData(save)) unsaved.length = 0;
+  else unsaved.push(change);
+  return true;
+}
+
+/** Language and mute stay as this tab has them; the last choice made counts at the next start */
+function showOtherTabsChanges() {
+  syncSave();
+  applySettings();
+  fillSettings();
+  if (save.customAvatar !== shownAvatar) loadCustomAvatarFromSave();
+  redrawList($('shopGrid'), renderShop);
+  redrawList($('achPanel'), renderCodex);
+  updateTitleMeta();
+}
+
+// Read the storage again rather than the event: it may be late and older than our own write
+window.addEventListener('storage', (e) => {
+  if (e.key === STORAGE_KEY) showOtherTabsChanges();
+});
 
 // ==================== DIALOGS & KEYBOARD FOCUS ====================
 const openDialogs = []; // bottom to top: { id, returnTo }
@@ -135,6 +177,7 @@ function setupRadioCard(card, selected, select) {
 
 // ==================== CUSTOM AVATAR LOADER ====================
 function loadCustomAvatarFromSave() {
+  shownAvatar = save.customAvatar;
   if (!save.customAvatar) {
     customAvatarImg = null;
     game.setCustomAvatarImage(null);
@@ -179,9 +222,13 @@ function handleAvatarUpload(file) {
       const sx = (raw.width - minSide) / 2;
       const sy = (raw.height - minSide) / 2;
       ctx.drawImage(raw, sx, sy, minSide, minSide, 0, 0, size, size);
-      const previous = save.customAvatar;
-      save.customAvatar = off.toDataURL('image/png');
-      if (!writeSaveData(save)) {
+      let previous;
+      changeSave(() => {
+        previous = save.customAvatar;
+        save.customAvatar = off.toDataURL('image/png');
+      });
+      if (unsaved.length) {
+        unsaved.pop();
         save.customAvatar = previous;
         showAvatarMessage('avatarNoSpace');
         return;
@@ -210,15 +257,17 @@ const game = new DoroGame($('gameCanvas'), {
 });
 
 function handleRunEvent(type, payload) {
-  const beforeClaimable = countClaimableAchievements();
-  if (type === 'burst') save.stats.totalBursts += 1;
-  else if (type === 'evolution') save.stats.totalEvolutions += 1;
-  else if (type === 'bossKilled' && payload) {
-    if (!save.stats.bossesDefeated.includes(payload)) {
-      save.stats.bossesDefeated.push(payload);
+  let beforeClaimable;
+  changeSave(() => {
+    beforeClaimable = countClaimableAchievements();
+    if (type === 'burst') save.stats.totalBursts += 1;
+    else if (type === 'evolution') save.stats.totalEvolutions += 1;
+    else if (type === 'bossKilled' && payload) {
+      if (!save.stats.bossesDefeated.includes(payload)) {
+        save.stats.bossesDefeated.push(payload);
+      }
     }
-  }
-  writeSaveData(save);
+  });
   if (countClaimableAchievements() > beforeClaimable) {
     showBanner('achUnlockedBanner', 'gold');
   }
@@ -593,6 +642,13 @@ function refocusRow(list, index) {
   (button.disabled ? list.closest('.modal-card') : button).focus({ preventScroll: true });
 }
 
+/** For a redraw the player did not ask for: focus stays on its row, if it was on one */
+function redrawList(list, render) {
+  const index = [...list.querySelectorAll('button')].indexOf(document.activeElement);
+  render();
+  if (index !== -1) refocusRow(list, index);
+}
+
 function renderShop() {
   $('shopCoins').textContent = save.coins;
   const grid = $('shopGrid');
@@ -621,11 +677,13 @@ function renderShop() {
       </button>
     `;
     item.querySelector('button').addEventListener('click', () => {
-      if (isMax || save.coins < cost) return;
-      save.coins -= cost;
-      save.upgrades[up.id] = lv + 1;
-      writeSaveData(save);
-      sound.playLevelUp();
+      const bought = changeSave(() => {
+        // Another tab may have bought this level or spent the coins
+        if (isMax || (save.upgrades[up.id] || 0) !== lv || save.coins < cost) return false;
+        save.coins -= cost;
+        save.upgrades[up.id] = lv + 1;
+      });
+      if (bought) sound.playLevelUp();
       renderShop();
       refocusRow(grid, index);
       updateTitleMeta();
@@ -659,10 +717,12 @@ function renderCodex() {
     const btn = row.querySelector('button');
     if (unlocked && !claimed) {
       btn.addEventListener('click', () => {
-        save.claimedAchievements.push(a.id);
-        save.coins += a.reward;
-        writeSaveData(save);
-        sound.playChest();
+        const paid = changeSave(() => {
+          if (save.claimedAchievements.includes(a.id)) return false;
+          save.claimedAchievements.push(a.id);
+          save.coins += a.reward;
+        });
+        if (paid) sound.playChest();
         renderCodex();
         refocusRow(achPanel, index);
         updateTitleMeta();
@@ -694,16 +754,19 @@ function renderCodex() {
 // ==================== SUMMARY / VICTORY / PAUSE ====================
 function commitRunRecords(summary) {
   // A run that goes endless is summarised twice; bank only what is new
-  save.coins += summary.coinsEarned - committed.coins;
-  save.stats.totalKills += summary.kills - committed.kills;
+  const coins = summary.coinsEarned - committed.coins;
+  const kills = summary.kills - committed.kills;
   committed = { coins: summary.coinsEarned, kills: summary.kills };
-  if (summary.coinsEarned > save.stats.maxCoinsRun) save.stats.maxCoinsRun = summary.coinsEarned;
-  if (summary.time > save.bestTime) save.bestTime = summary.time;
-  if (summary.kills > save.bestKills) save.bestKills = summary.kills;
-  if (summary.mapId && !save.stats.mapsPlayed.includes(summary.mapId)) {
-    save.stats.mapsPlayed.push(summary.mapId);
-  }
-  writeSaveData(save);
+  changeSave(() => {
+    save.coins += coins;
+    save.stats.totalKills += kills;
+    if (summary.coinsEarned > save.stats.maxCoinsRun) save.stats.maxCoinsRun = summary.coinsEarned;
+    if (summary.time > save.bestTime) save.bestTime = summary.time;
+    if (summary.kills > save.bestKills) save.bestKills = summary.kills;
+    if (summary.mapId && !save.stats.mapsPlayed.includes(summary.mapId)) {
+      save.stats.mapsPlayed.push(summary.mapId);
+    }
+  });
   updateTitleMeta();
 }
 
@@ -777,8 +840,7 @@ function showMuteState() {
 function toggleMute() {
   const muted = sound.toggleMute();
   showMuteState();
-  save.muted = muted;
-  writeSaveData(save);
+  changeSave(() => { save.muted = muted; });
   if (!muted && game.state === 'playing') sound.startBgm();
 }
 
@@ -792,12 +854,16 @@ function applySettings() {
   game.settings = { shake: s.shake, flash: s.flash, damageNums: s.damageNums };
 }
 
-function openSettings() {
+function fillSettings() {
   for (const [id, key] of Object.entries(SETTING_SLIDERS)) {
     $(id).value = save.settings[key];
     $(`${id}Val`).textContent = `${save.settings[key]}%`;
   }
   for (const [id, key] of Object.entries(SETTING_SWITCHES)) $(id).checked = save.settings[key];
+}
+
+function openSettings() {
+  fillSettings();
   showDialog('settingsModal');
 }
 
@@ -807,37 +873,42 @@ function closeSettings() {
 
 for (const [id, key] of Object.entries(SETTING_SLIDERS)) {
   $(id).addEventListener('input', () => {
-    save.settings[key] = Number($(id).value);
-    $(`${id}Val`).textContent = `${save.settings[key]}%`;
-    if (sound.muted && save.settings[key] > 0) toggleMute(); // turning it up means wanting sound
+    const value = Number($(id).value);
+    if (sound.muted && value > 0) toggleMute(); // turning it up means wanting sound
+    save.settings[key] = value; // heard now, stored on release
+    $(`${id}Val`).textContent = `${value}%`;
     applySettings();
   });
   $(id).addEventListener('change', () => {
-    writeSaveData(save);
+    const value = Number($(id).value);
+    changeSave(() => { save.settings[key] = value; });
+    applySettings();
     if (key === 'sfx') sound.playLevelUp(); // let them hear the new level
   });
 }
 for (const [id, key] of Object.entries(SETTING_SWITCHES)) {
   $(id).addEventListener('change', () => {
-    save.settings[key] = $(id).checked;
+    const on = $(id).checked;
+    changeSave(() => { save.settings[key] = on; });
     applySettings();
-    writeSaveData(save);
   });
 }
 
 function startNewRun() {
+  syncSave();
   unlockedBeforeRun = new Set(ACHIEVEMENTS.filter((a) => a.check(save)).map((a) => a.id));
-  if (!save.stats.mapsPlayed.includes(selectedMapId)) {
-    save.stats.mapsPlayed.push(selectedMapId);
-    writeSaveData(save);
-  }
+  const mapId = selectedMapId;
+  changeSave(() => {
+    if (save.stats.mapsPlayed.includes(mapId)) return false;
+    save.stats.mapsPlayed.push(mapId);
+  });
   $('titleScreen').classList.add('hidden');
   hideAllDialogs();
   $('hud').classList.remove('hidden');
   $('gameCanvas').focus({ preventScroll: true });
   sound.ensureContext();
   committed = { coins: 0, kills: 0 };
-  game.startRun(selectedCharId, selectedMapId, save.upgrades);
+  game.startRun(selectedCharId, mapId, { ...save.upgrades }); // a copy: another tab may shop meanwhile
 }
 
 function returnToTitle() {
@@ -857,14 +928,13 @@ $('btnStart').addEventListener('click', startNewRun);
 $('btnOpenShop').addEventListener('click', () => { renderShop(); showDialog('shopModal'); });
 $('btnShopClose').addEventListener('click', () => hideDialog('shopModal'));
 $('btnShopReset').addEventListener('click', () => {
-  let refund = 0;
-  META_UPGRADES.forEach((up) => {
-    const lv = save.upgrades[up.id] || 0;
-    for (let i = 0; i < lv; i++) refund += up.baseCost + i * up.costStep;
-    save.upgrades[up.id] = 0;
+  changeSave(() => {
+    META_UPGRADES.forEach((up) => {
+      const lv = save.upgrades[up.id] || 0;
+      for (let i = 0; i < lv; i++) save.coins += up.baseCost + i * up.costStep;
+      save.upgrades[up.id] = 0;
+    });
   });
-  save.coins += refund;
-  writeSaveData(save);
   renderShop();
   updateTitleMeta();
 });
@@ -896,8 +966,7 @@ $('avatarInput').addEventListener('change', (e) => {
 });
 $('btnClearAvatar').addEventListener('click', () => {
   showAvatarMessage(null);
-  save.customAvatar = null;
-  writeSaveData(save);
+  changeSave(() => { save.customAvatar = null; });
   loadCustomAvatarFromSave();
 });
 
@@ -915,8 +984,7 @@ $('btnSkipHeal').addEventListener('click', () => {
 
 $('btnLang').addEventListener('click', () => {
   lang = lang === 'zh' ? 'en' : 'zh';
-  save.lang = lang;
-  writeSaveData(save);
+  changeSave(() => { save.lang = lang; });
   applyI18n();
 });
 
@@ -938,6 +1006,7 @@ function bankUnfinishedRun() {
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) bankUnfinishedRun();
+  else showOtherTabsChanges(); // a sleeping tab can miss storage events
 });
 window.addEventListener('pagehide', bankUnfinishedRun);
 

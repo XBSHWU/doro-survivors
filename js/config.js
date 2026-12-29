@@ -614,8 +614,8 @@ function defaultSettings() {
   return { music: 100, sfx: 100, shake: !calm, flash: !calm, damageNums: true };
 }
 
-export function loadSaveData() {
-  const defaults = {
+function defaultSaveData() {
+  return {
     coins: 0,
     bestTime: 0,
     bestKills: 0,
@@ -634,9 +634,13 @@ export function loadSaveData() {
       mapsPlayed: [],
     },
   };
+}
+
+/** The save as stored right now, or null when it is missing or unreadable */
+export function readSaveData(key = STORAGE_KEY) {
+  const defaults = defaultSaveData();
   try {
-    // Migrate from v1 save if present
-    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('doro_survivors_save_v1');
+    const raw = localStorage.getItem(key);
     if (raw) {
       const p = JSON.parse(raw);
       return {
@@ -654,7 +658,12 @@ export function loadSaveData() {
       };
     }
   } catch (_) {}
-  return defaults;
+  return null;
+}
+
+export function loadSaveData() {
+  // Migrate from v1 save if present
+  return readSaveData() || readSaveData('doro_survivors_save_v1') || defaultSaveData();
 }
 
 export function writeSaveData(data) {
