@@ -1007,9 +1007,9 @@ export class DoroGame {
 
   _fireJuicePools(w, stats) {
     const p = this.player;
-    const count = w.evolved ? 6 : 1 + Math.floor(w.level / 2);
-    const radius = (w.evolved ? 130 : 54 + w.level * 7) * stats.area;
-    const dmg = (w.evolved ? 46 : 9 + w.level * 4) * stats.might;
+    const count = w.evolved ? 5 : 1 + Math.floor(w.level / 2);
+    const radius = (w.evolved ? 114 : 54 + w.level * 7) * stats.area;
+    const dmg = (w.evolved ? 44 : 9 + w.level * 4) * stats.might;
     const duration = w.evolved ? 6 : 3.2 + w.level * 0.35;
 
     for (let i = 0; i < count; i++) {
@@ -1892,7 +1892,8 @@ export class DoroGame {
     // 1. Pools
     for (let i = 0; i < this.pools.length; i++) {
       const pool = this.pools[i];
-      const alpha = Math.min(1, pool.duration / 0.8) * 0.58;
+      // Pools overlap a lot; keep them see-through so enemies stay readable
+      const alpha = Math.min(1, pool.duration / 0.8) * (pool.evolved ? 0.3 : 0.45);
       const g = ctx.createRadialGradient(pool.x, pool.y, pool.radius * 0.15, pool.x, pool.y, pool.radius);
       if (pool.isEdenScorch) {
         g.addColorStop(0, `rgba(56, 239, 219, ${alpha})`);

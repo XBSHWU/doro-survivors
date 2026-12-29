@@ -103,6 +103,12 @@ html, body {
   gap: 4px;
 }
 
+.hud-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .timer-pill {
   background: rgba(16, 10, 30, 0.86);
   border: 1.5px solid var(--panel-border);
@@ -223,7 +229,7 @@ html, body {
 /* Boss HP Bar */
 .boss-bar-wrap {
   position: absolute;
-  top: 76px;
+  top: 96px;
   left: 50%;
   transform: translateX(-50%);
   width: min(460px, 84vw);
@@ -261,7 +267,7 @@ html, body {
 /* Event Banner */
 .event-banner {
   position: absolute;
-  top: 132px;
+  top: 156px;
   left: 50%;
   transform: translateX(-50%);
   padding: 8px 22px;
@@ -1335,4 +1341,60 @@ html, body {
 
 .avatar-msg:empty {
   display: none;
+}
+
+/* Phones: timer and buttons on the first row, inventory below */
+@media (max-width: 640px) {
+  .hud-top {
+    flex-wrap: wrap;
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  .hud-center {
+    display: contents;
+  }
+
+  .hud-badges {
+    order: 2;
+    width: 100%;
+  }
+
+  .timer-pill {
+    padding: 4px 11px;
+    font-size: 16px;
+  }
+
+  .hud-right {
+    margin-left: auto;
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+
+  .stat-pill {
+    padding: 5px 8px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .hud-left {
+    order: 1;
+    width: 100%;
+  }
+
+  .inv-slot {
+    width: 28px;
+    height: 28px;
+    font-size: 14px;
+  }
+
+  /* The top is full of inventory, so the boss bar sits above the HP panel */
+  .boss-bar-wrap {
+    top: auto;
+    bottom: 92px;
+  }
+
+  .event-banner {
+    top: 170px;
+  }
 }
