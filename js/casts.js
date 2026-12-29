@@ -10,7 +10,7 @@
 //                            harmless    touching it does not hurt
 //   painters               how to draw each type, see enemyPainters in sprites.js
 //   create()               state for one run, kept in game.castState
-//   pick(minute, endless)  type for an ordinary spawn, or null for a common enemy
+//   pick(minute, endless, game)  type for an ordinary spawn, or null for a common enemy
 //   spawned(game, e)       a new enemy of this cast exists; give it `e.own` state here
 //   update(game, dt)       once a frame, before enemies move: hazards and timed events
 //   move(game, e, dt, to)  sets e.vx and e.vy; to = { dx, dy, dist, slowMult, room }.

@@ -712,7 +712,7 @@ export class DoroGame {
   }
 
   _pickEnemyType(minute) {
-    const own = this.cast.pick?.(minute, this.endless);
+    const own = this.cast.pick?.(minute, this.endless, this);
     if (own) return own;
     const r = Math.random();
     if (minute < 0.7) return r < 0.8 ? 'drone' : 'spider';
