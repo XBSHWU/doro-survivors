@@ -12,10 +12,14 @@ const PINK = '#ff5c9a';
 const CORE = '#ff1e6e';
 const HOT = '#ffe9f1';
 const STEM = '#58c98a';
+const HEAL = '#c4ff4d'; // yellower than the green gem, and never used for danger
 const DANGER = '#ff2348'; // solid edge with teeth: this will hurt you
 
 const BUD = { from: 0.7, share: 0.15 };
 const SEED = { fuse: 1.05, radius: 56, max: 8 };
+
+const POLLINATOR = { from: 1.5, share: 0.05, max: 3, keep: 160 };
+const PULSE = { every: 3.4, radius: 112, share: 0.2, targets: 8, shown: 0.5, drift: 1.3 };
 
 // ==================== SEEDS ====================
 /** A bud fell: its seed stays. Burst skills and bombs clear the screen, so they leave none */
@@ -83,6 +87,99 @@ function drawSeedEdge(ctx, s) {
   }), s.x, s.y);
 }
 
+// ==================== HEALING ====================
+/** Holds its distance, then after each pulse drifts in, within reach of every weapon */
+function movePollinator(game, e, dt, { dx, dy, dist, slowMult }) {
+  const own = e.own;
+  const speed = e.speed * slowMult;
+  own.drift -= dt;
+  if (own.drift > 0) {
+    const pull = dist > 60 ? 0.8 : 0;
+    e.vx = (dx / dist) * speed * pull;
+    e.vy = (dy / dist) * speed * pull;
+    return;
+  }
+  const pull = Math.max(-1, Math.min(1, (dist - POLLINATOR.keep) / 40));
+  const side = own.side * 0.4 * (1 - Math.abs(pull));
+  e.vx = ((dx / dist) * pull - (dy / dist) * side) * speed;
+  e.vy = ((dy / dist) * pull + (dx / dist) * side) * speed;
+
+  if (!onScreen(game, e.x, e.y)) return; // no healing where nobody can see it
+  own.charge += dt / PULSE.every;
+  if (own.charge < 1) return;
+  own.charge = 0;
+  own.drift = PULSE.drift;
+  healAround(game, e);
+}
+
+function healAround(game, healer) {
+  const { links } = game.castState;
+  let left = PULSE.targets;
+  for (const e of game.enemies) {
+    if (left === 0) break;
+    if (e.isBoss || e.harmless || e.type === 'pollinator' || e.hp >= e.maxHp) continue;
+    if (Math.hypot(e.x - healer.x, e.y - healer.y) > PULSE.radius) continue;
+    e.hp = Math.min(e.maxHp, e.hp + e.maxHp * PULSE.share);
+    links.push({ from: healer, to: e, t: 0 });
+    left -= 1;
+  }
+  game.effects.ring(healer.x, healer.y, PULSE.radius, HEAL, 0.4, 5);
+}
+
+function updateLinks(game, dt) {
+  const { links } = game.castState;
+  for (let i = links.length - 1; i >= 0; i--) {
+    links[i].t += dt;
+    if (links[i].t >= PULSE.shown || links[i].to.hp <= 0) links.splice(i, 1);
+  }
+}
+
+/** Petal-shaped edge, so it is never mistaken for a danger circle */
+function drawHealRing(ctx, e) {
+  const R = PULSE.radius;
+  stamp(ctx, cachedSprite('healRing', R * 1.08, (c) => {
+    c.fillStyle = 'rgba(170, 255, 60, 0.1)';
+    c.strokeStyle = 'rgba(196, 255, 77, 0.8)';
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(R, 0);
+    for (let i = 0; i < 14; i++) {
+      const mid = ((i + 0.5) / 14) * TAU;
+      const end = ((i + 1) / 14) * TAU;
+      c.quadraticCurveTo(Math.cos(mid) * R * 1.12, Math.sin(mid) * R * 1.12, Math.cos(end) * R, Math.sin(end) * R);
+    }
+    c.closePath(); c.fill(); c.stroke();
+  }), e.x, e.y);
+  // Closes in as the next pulse charges
+  ctx.strokeStyle = `rgba(196, 255, 77, ${0.25 + e.own.charge * 0.45})`;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.arc(e.x, e.y, R * (1 - e.own.charge * 0.8), 0, TAU); ctx.stroke();
+}
+
+function drawLink(ctx, { from, to, t }) {
+  const k = t / PULSE.shown;
+  if (from.hp > 0) {
+    ctx.strokeStyle = 'rgba(196, 255, 77, 0.6)';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([1, 7]);
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.quadraticCurveTo((from.x + to.x) / 2, Math.min(from.y, to.y) - 16, to.x, to.y - to.radius * 0.5);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.lineCap = 'butt';
+  }
+  stamp(ctx, cachedSprite('healPlus', 10, (c) => {
+    c.lineCap = 'round';
+    for (const [w, color] of [[7.5, '#14210a'], [3.6, HEAL]]) {
+      c.strokeStyle = color;
+      c.lineWidth = w;
+      c.beginPath(); c.moveTo(-5, 0); c.lineTo(5, 0); c.moveTo(0, -5); c.lineTo(0, 5); c.stroke();
+    }
+  }), to.x, to.y - to.radius - 13 - k * 8);
+}
+
 // ==================== PICTURES ====================
 /** A pointed petal from 0,0 along +x */
 function petalPath(ctx, len, wide) {
@@ -146,12 +243,62 @@ function paintBud(ctx, r, flash, { tilt, step }) {
   ctx.stroke();
 }
 
+/** Four swept wings round a thin body: the only wide outline in the crowd. step: wing beat */
+function paintPollinator(ctx, r, flash, { step }) {
+  const line = flash ? '#ffffff' : PINK;
+  ctx.lineJoin = ctx.lineCap = 'round';
+  for (const s of [-1, 1]) {
+    ctx.save();
+    ctx.scale(s * (0.86 + Math.sin(step) * 0.14), 1);
+    ctx.fillStyle = flash ? '#ffffff' : BODY;
+    ctx.strokeStyle = line;
+    ctx.lineWidth = 1.9;
+    ctx.beginPath();
+    ctx.moveTo(r * 0.14, r * 0.1);
+    ctx.lineTo(r * 0.98, r * 0.32);
+    ctx.lineTo(r * 0.76, r * 1.16);
+    ctx.lineTo(r * 0.42, r * 0.78);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(r * 0.14, -r * 0.24);
+    ctx.quadraticCurveTo(r * 0.7, -r * 1.12, r * 1.36, -r * 0.94);
+    ctx.quadraticCurveTo(r * 1.34, -r * 0.1, r * 0.92, r * 0.28);
+    ctx.lineTo(r * 0.14, r * 0.16);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    // Feeler, then the eye-spot on the wing
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(r * 0.08, -r * 0.6);
+    ctx.quadraticCurveTo(r * 0.16, -r * 1.05, r * 0.46, -r * 1.24);
+    ctx.stroke();
+    if (!flash) {
+      ctx.strokeStyle = 'rgba(196, 255, 77, 0.75)';
+      ctx.beginPath(); ctx.arc(r * 0.9, -r * 0.42, r * 0.2, 0, TAU); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  ctx.fillStyle = flash ? '#ffffff' : '#43204d';
+  ctx.strokeStyle = line;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.ellipse(0, r * 0.12, r * 0.26, r * 0.86, 0, 0, TAU); ctx.fill(); ctx.stroke();
+  if (flash) return;
+  drawGlow(ctx, 0, -r * 0.08, r * 0.8, HEAL);
+  ctx.fillStyle = HEAL;
+  ctx.beginPath(); ctx.arc(0, -r * 0.08, r * 0.25, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(0, -r * 0.08, r * 0.11, 0, TAU); ctx.fill();
+}
+
+const isHealing = (e) => e.type === 'pollinator' && e.freezeTimer <= 0;
+
 // ==================== CAST ====================
 export const edenCast = {
   boss: 'chatterbox',
 
   types: {
     bud: { hp: 52, speed: 50, damage: 13, radius: 17, xp: 6, mass: 1.5, tip: 'tipBud' },
+    pollinator: { hp: 34, speed: 92, damage: 8, radius: 15, xp: 9, mass: 0.8, tip: 'tipPollinator' },
   },
 
   painters: {
@@ -163,20 +310,41 @@ export const edenCast = {
       },
       paint: paintBud,
     },
+    pollinator: {
+      reach: 1.5,
+      pose(e, time) {
+        const [frame, turn] = turnStep(time * 16 + (e.seed || 0), 10);
+        return [frame, { step: turn }];
+      },
+      paint: paintPollinator,
+    },
   },
 
-  create: () => ({ seeds: [] }),
+  create: () => ({ seeds: [], links: [] }),
 
-  pick(minute) {
-    if (minute >= BUD.from && Math.random() < BUD.share) return 'bud';
+  pick(minute, endless, game) {
+    const r = Math.random();
+    if (minute >= BUD.from && r < BUD.share) return 'bud';
+    if (minute >= POLLINATOR.from && r > 1 - POLLINATOR.share
+      && game.enemies.filter((e) => e.type === 'pollinator').length < POLLINATOR.max) return 'pollinator';
     return null;
+  },
+
+  spawned(game, e) {
+    if (e.type === 'pollinator') Object.assign(e.own, { charge: 0, drift: 0, side: Math.random() < 0.5 ? -1 : 1 });
   },
 
   update(game, dt) {
     updateSeeds(game, dt);
+    updateLinks(game, dt);
   },
 
-  move(game, e, dt, { dx, dy, dist, slowMult }) {
+  move(game, e, dt, to) {
+    if (e.type === 'pollinator') {
+      movePollinator(game, e, dt, to);
+      return;
+    }
+    const { dx, dy, dist, slowMult } = to;
     e.vx = (dx / dist) * e.speed * slowMult;
     e.vy = (dy / dist) * e.speed * slowMult;
   },
@@ -187,10 +355,14 @@ export const edenCast = {
   },
 
   drawFloor(ctx, game) {
+    for (const e of game.enemies) {
+      if (isHealing(e) && onScreen(game, e.x, e.y, -PULSE.radius)) drawHealRing(ctx, e);
+    }
     for (const s of game.castState.seeds) drawSeedGround(ctx, s);
   },
 
   drawOver(ctx, game) {
+    for (const link of game.castState.links) drawLink(ctx, link);
     for (const s of game.castState.seeds) drawSeedEdge(ctx, s);
   },
 };
