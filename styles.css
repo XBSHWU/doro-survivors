@@ -251,6 +251,7 @@ html, body {
 }
 
 .boss-bar-track {
+  position: relative;
   height: 11px;
   background: rgba(255, 255, 255, 0.1);
   border-radius: 999px;
@@ -262,6 +263,16 @@ html, body {
   width: 100%;
   background: linear-gradient(90deg, #ff0a54, #ff5c8a, #ff9f1c);
   transition: width 0.1s linear;
+}
+
+#bossHpMarks i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  margin-left: -1.5px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(20, 6, 22, 0.9);
 }
 
 /* Event Banner */

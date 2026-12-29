@@ -78,6 +78,8 @@ export const I18N = {
     bossIncoming: '⚠ 警告：暴君級萊徹接近中 ⚠',
     trainIncoming: '🚂 警告：暴君級列車「亞爾特艾森」進站！！',
     bossDefeated: '💥 暴君級萊徹擊破！',
+    queenPhase2: '👑 女王覺醒！螺旋彈幕與援軍來襲',
+    queenPhase3: '👑 女王狂暴！小心衝刺',
     swarmIncoming: '⚠ 萊徹大軍包圍網來襲！',
     thiefIncoming: '🍊 偷橘子怪出現！快攔截牠！',
     feverIncoming: '🌟 黃金橘子狂潮！金幣雙倍＋全圖橘子雨！',
@@ -168,6 +170,8 @@ export const I18N = {
     bossIncoming: '⚠ WARNING: TYRANT-CLASS RAPTURE ⚠',
     trainIncoming: '🚂 WARNING: TYRANT TRAIN ALTEISEN INBOUND!!',
     bossDefeated: '💥 TYRANT DESTROYED!',
+    queenPhase2: '👑 THE QUEEN AWAKENS! SPIRALS & MINIONS',
+    queenPhase3: '👑 THE QUEEN IS ENRAGED! WATCH THE DASH',
     swarmIncoming: '⚠ RAPTURE SWARM ENCIRCLEMENT!',
     thiefIncoming: '🍊 ORANGE THIEF SPOTTED! CATCH IT!',
     feverIncoming: '🌟 GOLDEN MANDARIN FEVER! 2× COINS & RAIN!',
@@ -612,7 +616,7 @@ export const ENEMY_TYPES = {
   queen: {
     id: 'queen',
     name: { zh: '終極核心・萊徹女王', en: 'FINAL BOSS: RAPTURE QUEEN' },
-    hp: 9200, speed: 80, damage: 34, radius: 58, xp: 500, color: '#ff006e', mass: 60, isBoss: true, isFinalBoss: true, bossPattern: 'queen',
+    hp: 160000, endlessHp: 50000, speed: 80, damage: 34, radius: 58, xp: 500, color: '#ff006e', mass: 60, isBoss: true, isFinalBoss: true, bossPattern: 'queen',
   },
 };
 

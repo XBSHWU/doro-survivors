@@ -18,6 +18,7 @@ import {
   drawEnemyBullet,
 } from './sprites.js';
 import { Effects, drawBossTitleCard } from './effects.js';
+import { QUEEN_PHASE_AT, createQueenState, limitQueenDamage, updateQueen } from './queen.js';
 
 const MAX_ENEMIES = 260;
 const MAX_GEMS = 280;
@@ -776,7 +777,8 @@ export class DoroGame {
     const def = ENEMY_TYPES[type] || ENEMY_TYPES.drone;
     const minute = this.time / 60;
     const hpScale = 1 + minute * 0.34 + (this.endless ? (minute - 5) * 0.55 : 0);
-    const maxHp = Math.round(def.hp * hpScale);
+    const baseHp = (this.endless && def.endlessHp) || def.hp;
+    const maxHp = Math.round(baseHp * hpScale);
 
     this.enemies.push({
       id: Math.random(),
@@ -798,6 +800,7 @@ export class DoroGame {
       ranged: !!def.ranged,
       bossPattern: def.bossPattern || null,
       bossName: def.name || null,
+      queen: def.bossPattern === 'queen' ? createQueenState() : null,
       hitFlash: 0,
       slowTimer: 0,
       freezeTimer: 0,
@@ -1508,7 +1511,9 @@ export class DoroGame {
   _damageEnemy(e, rawDamage, weaponId, knockback = 0, angle = 0, extraCrit = 0) {
     if (e.hp <= 0) return;
     const isCrit = Math.random() < (this.getStats().critChance + extraCrit);
-    const dmg = Math.max(1, Math.round(rawDamage * (isCrit ? 1.65 : 1) * (0.92 + Math.random() * 0.16)));
+    let dmg = Math.max(1, Math.round(rawDamage * (isCrit ? 1.65 : 1) * (0.92 + Math.random() * 0.16)));
+    if (e.queen) dmg = Math.ceil(limitQueenDamage(this, e, dmg));
+    if (dmg <= 0) return;
     e.hp -= dmg;
     e.hitFlash = 0.12;
 
@@ -1641,7 +1646,9 @@ export class DoroGame {
 
       const slowMult = e.slowTimer > 0 ? 0.55 : 1;
 
-      if (e.isBoss) {
+      if (e.queen) {
+        updateQueen(this, e, dt, { dx, dy, dist, slowMult, room: MAX_ENEMIES - this.enemies.length });
+      } else if (e.isBoss) {
         e.attackCd -= dt;
         if (e.telegraphTimer > 0) {
           e.telegraphTimer -= dt;
@@ -1684,13 +1691,6 @@ export class DoroGame {
                 this._spawnEnemyBullet(e.x, e.y, Math.cos(a) * 210, Math.sin(a) * 210, e.damage * 0.7);
               }
               e.attackCd = 3.2;
-            } else if (e.bossPattern === 'queen') {
-              const base = this.time * 1.4;
-              for (let b = 0; b < 14; b++) {
-                const a = base + (b / 14) * Math.PI * 2;
-                this._spawnEnemyBullet(e.x, e.y, Math.cos(a) * 225, Math.sin(a) * 225, e.damage * 0.75);
-              }
-              e.attackCd = 2.5;
             }
           }
         }
@@ -2365,7 +2365,7 @@ export class DoroGame {
       endless: this.endless,
       weapons: p.weapons,
       passives: p.passives,
-      boss: boss ? { name: boss.bossName, hp: Math.max(0, boss.hp), maxHp: boss.maxHp } : null,
+      boss: boss ? { name: boss.bossName, hp: Math.max(0, boss.hp), maxHp: boss.maxHp, marks: boss.queen ? QUEEN_PHASE_AT : [] } : null,
     });
   }
 
