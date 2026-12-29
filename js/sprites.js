@@ -20,7 +20,7 @@ export function setSpriteScale(scale) {
 }
 
 /** half: distance from the sprite's centre to its edge, in game units */
-function cachedSprite(key, half, paint, scale = spriteScale) {
+export function cachedSprite(key, half, paint, scale = spriteScale) {
   const fullKey = `${key}@${scale}`;
   let canvas = spriteCache.get(fullKey);
   if (!canvas) {
@@ -43,7 +43,7 @@ function cachedSprite(key, half, paint, scale = spriteScale) {
 }
 
 /** Draws a sprite at its own size, nudged to the nearest whole pixel */
-function stamp(ctx, sprite, x, y) {
+export function stamp(ctx, sprite, x, y) {
   const middle = sprite.width / 2;
   const left = (Math.round(x * spriteScale) - middle) / spriteScale;
   const top = (Math.round(y * spriteScale) - middle) / spriteScale;
@@ -52,7 +52,7 @@ function stamp(ctx, sprite, x, y) {
 }
 
 /** Nearest of `steps` equal slices of a turn, as [slice, angle] */
-function turnStep(angle, steps, turn = Math.PI * 2) {
+export function turnStep(angle, steps, turn = Math.PI * 2) {
   const i = ((Math.round((angle / turn) * steps) % steps) + steps) % steps;
   return [i, (i / steps) * turn];
 }
@@ -110,13 +110,26 @@ export function getGlowSprite(color, hot = false) {
   }, FINE);
 }
 
-function drawGlow(ctx, x, y, r, color) {
+export function drawGlow(ctx, x, y, r, color) {
   ctx.drawImage(getGlowSprite(color), x - r, y - r, r * 2, r * 2);
 }
 
+/**
+ * Drawing for enemies that belong to one map, filled in by casts.js: type -> {
+ *   reach                         distance from the centre to the edge of the picture, in radii
+ *   pose(e, time)                 [key, pose]: which ready-made picture shows it now. Keep the
+ *                                 number of keys small, each one is a cached picture
+ *   paint(ctx, r, flash, pose)    ordinary enemy, centred on 0,0
+ *   paintBoss(ctx, e, time, flash)  instead of pose and paint, painted every frame
+ * }
+ * Death animations draw a stand-in enemy without `own` state, so both must cope with that.
+ */
+export const enemyPainters = {};
+
 /** Still pictures of an enemy, for its death animation */
 export function getEnemySprite(e) {
-  const half = Math.ceil(e.isBoss || e.type === 'thief' ? e.radius * (e.isBoss ? 2.2 : 1.6) + 8 : e.radius * 1.35 + 4);
+  const reach = enemyPainters[e.type]?.reach;
+  const half = Math.ceil(reach ? e.radius * reach + 4 : e.isBoss || e.type === 'thief' ? e.radius * (e.isBoss ? 2.2 : 1.6) + 8 : e.radius * 1.35 + 4);
   const still = (hitFlash) => (ctx) => drawEnemy(ctx, {
     type: e.type, x: 0, y: 0, radius: e.radius, isBoss: e.isBoss, hitFlash, noShadow: true,
     seed: 0, vx: 1, vy: 0, freezeTimer: 0, slowTimer: 0, telegraphTimer: 0,
@@ -1010,6 +1023,7 @@ export function drawTurret(ctx, tr, time) {
 
 /** Which ready-made picture shows this enemy now: [frame, pose] */
 function enemyPose(e, time) {
+  if (enemyPainters[e.type]) return enemyPainters[e.type].pose(e, time);
   const wobble = Math.sin(time * 9 + e.seed);
   if (e.type === 'drone' || e.type === 'spider') {
     // One loop holds three wobbles and four or five steps
@@ -1042,14 +1056,14 @@ export function drawEnemy(ctx, e, time) {
     if (!e.noShadow) paintEnemyShadow(ctx, r);
     if (e.isBoss) drawBossSprite(ctx, e, time, flash);
     else if (e.type === 'thief') paintThief(ctx, r, flash, time, Math.sin(time * 9 + e.seed) * 0.08);
-    else paintEnemy(ctx, e.type, r, flash, enemyPose(e, time)[1]);
+    else paintAnyEnemy(ctx, e.type, r, flash, enemyPose(e, time)[1]);
     ctx.restore();
     if (e.isBoss) return;
   } else {
     const [frame, pose] = enemyPose(e, time);
-    stamp(ctx, cachedSprite(`${e.type}|${r}|${flash}|${frame}`, r * 1.4 + 3, (c) => {
+    stamp(ctx, cachedSprite(`${e.type}|${r}|${flash}|${frame}`, r * (enemyPainters[e.type]?.reach ?? 1.4) + 3, (c) => {
       paintEnemyShadow(c, r);
-      paintEnemy(c, e.type, r, flash, pose);
+      paintAnyEnemy(c, e.type, r, flash, pose);
     }), e.x, e.y);
   }
 
@@ -1066,7 +1080,7 @@ export function drawEnemy(ctx, e, time) {
   }
 }
 
-function paintEnemyShadow(ctx, r) {
+export function paintEnemyShadow(ctx, r) {
   ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
   ctx.beginPath();
   ctx.ellipse(0, r * 0.85, r * 0.88, r * 0.32, 0, 0, Math.PI * 2);
@@ -1082,6 +1096,12 @@ function paintThief(ctx, r, flash, time, tilt) {
   ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(0, 0, r * 1.22, 0, Math.PI * 2); ctx.stroke();
   drawMandarin(ctx, 0, -r * 0.65, 9.5, time * 4, true);
+}
+
+function paintAnyEnemy(ctx, type, r, flash, pose) {
+  const own = enemyPainters[type];
+  if (own) own.paint(ctx, r, flash, pose);
+  else paintEnemy(ctx, type, r, flash, pose);
 }
 
 /** tilt: body angle; step: how far the legs are through their walk */
@@ -1163,7 +1183,9 @@ function drawBossSprite(ctx, e, time, flash) {
   ctx.stroke();
   ctx.setLineDash([]);
 
-  if (e.type === 'alteisen') {
+  if (enemyPainters[e.type]) {
+    enemyPainters[e.type].paintBoss(ctx, e, time, flash);
+  } else if (e.type === 'alteisen') {
     // 🚂 ICONIC TYRANT TRAIN BOSS: ALTEISEN Mk.VI!
     const dir = e.vx < 0 ? -1 : 1;
     // Railway charge telegraph!

@@ -20,6 +20,7 @@ import {
 } from './sprites.js';
 import { Effects, drawBossTitleCard } from './effects.js';
 import { BURST_TIME, startBurst, updateBurst, drawBurst, burstSpeed, isDashing } from './bursts.js';
+import { CASTS } from './casts.js';
 import { QUEEN_PHASE_AT, createQueenState, limitQueenDamage, updateQueen } from './queen.js';
 
 const MAX_ENEMIES = 260;
@@ -158,7 +159,10 @@ export class DoroGame {
   startRun(charId, mapId, metaUpgrades) {
     const char = CHARACTERS.find((c) => c.id === charId) || CHARACTERS[0];
     this.char = char;
-    this.mapId = mapId || 'eden';
+    this.mapId = CASTS[mapId] ? mapId : 'eden';
+    this.cast = CASTS[this.mapId];
+    this.castState = this.cast.create?.() ?? null;
+    this.floorBusyUntil = 0; // see claimFloor in cast-tools.js
     this.meta = metaUpgrades || { might: 0, maxHp: 0, speed: 0, xpGain: 0, rerolls: 0, revive: 0 };
 
     const maxHp = char.stats.maxHp + (this.meta.maxHp || 0) * 20;
@@ -581,6 +585,7 @@ export class DoroGame {
     this._updateMeteors(dt);
     this._updateTurrets(dt, stats);
     this._updatePools(dt);
+    this.cast.update?.(this, dt);
     this._updateEnemies(dt);
     this._updateEnemyBullets(dt);
     this._updateGems(dt, stats);
@@ -658,7 +663,7 @@ export class DoroGame {
     }
     if (t >= 195 && !this.eventsTriggered.has('boss2')) {
       this.eventsTriggered.add('boss2');
-      this._spawnBoss('chatterbox');
+      this._spawnBoss(this.cast.boss);
     }
     if (t >= 230 && !this.eventsTriggered.has('fever2')) {
       this.eventsTriggered.add('fever2');
@@ -677,7 +682,7 @@ export class DoroGame {
     if (this.endless) {
       if (t >= this.nextEndlessBoss) {
         this.nextEndlessBoss += 60;
-        const pool = ['gravedigger', 'alteisen', 'chatterbox', 'queen'];
+        const pool = ['gravedigger', 'alteisen', this.cast.boss, 'queen'];
         this._spawnBoss(pool[Math.floor(Math.random() * pool.length)]);
       }
       if (t >= this.nextEndlessFever) {
@@ -707,6 +712,8 @@ export class DoroGame {
   }
 
   _pickEnemyType(minute) {
+    const own = this.cast.pick?.(minute, this.endless);
+    if (own) return own;
     const r = Math.random();
     if (minute < 0.7) return r < 0.8 ? 'drone' : 'spider';
     if (minute < 1.5) return r < 0.45 ? 'drone' : (r < 0.82 ? 'spider' : 'shield');
@@ -805,7 +812,8 @@ export class DoroGame {
   }
 
   _spawnEnemyAt(type, x, y) {
-    const def = ENEMY_TYPES[type] || ENEMY_TYPES.drone;
+    const ownDef = this.cast.types?.[type];
+    const def = ownDef || ENEMY_TYPES[type] || ENEMY_TYPES.drone;
     const minute = this.time / 60;
     // Endless compounds every minute, so even a finished build is overrun in the end
     const endlessMin = this.endless ? (this.time - this.endlessFrom) / 60 : 0;
@@ -831,6 +839,9 @@ export class DoroGame {
       isFinalBoss: !!def.isFinalBoss,
       isThief: !!def.isThief,
       ranged: !!def.ranged,
+      ownTravel: !!def.ownTravel,
+      harmless: !!def.harmless,
+      own: ownDef ? {} : null, // state kept by the map's cast
       bossPattern: def.bossPattern || null,
       bossName: def.name || null,
       queen: def.bossPattern === 'queen' ? createQueenState() : null,
@@ -844,6 +855,12 @@ export class DoroGame {
       chargeDirX: 1,
       chargeDirY: 0,
     });
+    if (!ownDef) return;
+    if (def.tip && !this.eventsTriggered.has(def.tip)) {
+      this.eventsTriggered.add(def.tip);
+      this.cb.onBanner?.(def.tip, 'pink');
+    }
+    this.cast.spawned?.(this, this.enemies[this.enemies.length - 1]);
   }
 
   // ==================== INTERACTIVE MAP PROPS ====================
@@ -900,7 +917,7 @@ export class DoroGame {
   _hitMapPropsInRadius(x, y, r, dmg) {
     for (let i = this.mapProps.length - 1; i >= 0; i--) {
       const pr = this.mapProps[i];
-      if (pr.kind === 'boost') continue;
+      if (pr.kind === 'boost' || pr.touchOnly) continue;
       if (Math.hypot(pr.x - x, pr.y - y) <= pr.radius + r) {
         pr.hp -= dmg;
         pr.hitFlash = 0.14;
@@ -913,6 +930,7 @@ export class DoroGame {
   }
 
   _breakMapProp(pr) {
+    this.cast.propBroken?.(this, pr);
     if (pr.kind === 'crate') {
       sound.playChest();
       this.cb.onBanner?.('crateBanner', 'gold');
@@ -1533,6 +1551,7 @@ export class DoroGame {
     const isCrit = Math.random() < (this.getStats().critChance + extraCrit);
     let dmg = Math.max(1, Math.round(rawDamage * (isCrit ? 1.65 : 1) * (0.92 + Math.random() * 0.16)));
     if (e.queen) dmg = Math.ceil(limitQueenDamage(this, e, dmg));
+    if (e.own && this.cast.takeDamage) dmg = Math.ceil(this.cast.takeDamage(this, e, dmg));
     if (dmg <= 0) return;
     e.hp -= dmg;
     e.hitFlash = 0.12;
@@ -1541,7 +1560,7 @@ export class DoroGame {
       this.damageByWeapon[weaponId] = (this.damageByWeapon[weaponId] || 0) + dmg;
     }
 
-    if (knockback > 0 && !e.isBoss) {
+    if (knockback > 0 && !e.isBoss && !e.ownTravel) {
       const kb = knockback / Math.sqrt(e.mass);
       e.x += Math.cos(angle) * kb * 0.14;
       e.y += Math.sin(angle) * kb * 0.14;
@@ -1581,6 +1600,7 @@ export class DoroGame {
   _killEnemy(e, hit) {
     const idx = this.enemies.indexOf(e);
     if (idx !== -1) this.enemies.splice(idx, 1);
+    this.cast.killed?.(this, e, hit?.weaponId);
 
     this.kills += 1;
     const coinMult = this.feverTimer > 0 ? 2 : 1;
@@ -1656,7 +1676,7 @@ export class DoroGame {
       const dy = p.y - e.y;
       const dist = Math.hypot(dx, dy) || 1;
 
-      if (!e.isBoss && dist > recycleDist) {
+      if (!e.isBoss && !e.ownTravel && dist > recycleDist) {
         const a = Math.random() * Math.PI * 2;
         const d = this._offscreenDist();
         e.x = p.x + Math.cos(a) * d;
@@ -1668,6 +1688,8 @@ export class DoroGame {
 
       if (e.queen) {
         updateQueen(this, e, dt, { dx, dy, dist, slowMult, room: MAX_ENEMIES - this.enemies.length });
+      } else if (e.own && this.cast.move) {
+        this.cast.move(this, e, dt, { dx, dy, dist, slowMult, room: MAX_ENEMIES - this.enemies.length });
       } else if (e.isBoss) {
         e.attackCd -= dt;
         if (e.telegraphTimer > 0) {
@@ -1735,7 +1757,7 @@ export class DoroGame {
       e.x += e.vx * dt;
       e.y += e.vy * dt;
 
-      if (dist < e.radius + p.radius - 4 && !isDashing(this)) {
+      if (dist < e.radius + p.radius - 4 && !e.harmless && !isDashing(this)) {
         this._damagePlayer(e.damage);
       }
     }
@@ -1754,8 +1776,8 @@ export class DoroGame {
           const overlap = (minD - d) * 0.35;
           const nx = dx / d;
           const ny = dy / d;
-          if (!a.isBoss) { a.x -= nx * overlap; a.y -= ny * overlap; }
-          if (!b.isBoss) { b.x += nx * overlap; b.y += ny * overlap; }
+          if (!a.isBoss && !a.ownTravel) { a.x -= nx * overlap; a.y -= ny * overlap; }
+          if (!b.isBoss && !b.ownTravel) { b.x += nx * overlap; b.y += ny * overlap; }
         }
       }
     }
@@ -2154,6 +2176,7 @@ export class DoroGame {
     for (const tr of this.turrets) drawTurret(ctx, tr, this.time);
 
     // 6. Enemies
+    this.cast.drawFloor?.(ctx, this);
     this.effects.drawCorpses(ctx);
     for (const e of this.enemies) {
       if (this.bossIntro?.boss === e) continue; // drawn last, on its way down
@@ -2161,6 +2184,7 @@ export class DoroGame {
       drawEnemy(ctx, e, this.time);
     }
     this._renderDyingBosses(ctx);
+    this.cast.drawOver?.(ctx, this);
 
     // 7. Novas & Katana Slashes
     for (const n of this.novas) {

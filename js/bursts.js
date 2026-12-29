@@ -209,7 +209,7 @@ const dash = {
       hit(game, e, stats, DASH.damage, DASH.bossDamage, 60, away);
       game.effects.blast(e.x, e.y, 46, '#ff9f1c', 0.25);
       game.shake = Math.max(game.shake, e.isBoss ? 7 : 4);
-      if (e.hp > 0 && !e.isBoss) b.flung.push({ e, angle: away, t: 0 });
+      if (e.hp > 0 && !e.isBoss && !e.ownTravel) b.flung.push({ e, angle: away, t: 0 });
     }
     game._hitMapPropsInRadius(p.x, p.y, DASH.reach, 90 * dt * 10);
 
