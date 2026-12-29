@@ -403,10 +403,13 @@ function startTitleAnimation() {
 // ==================== HUD UPDATES ====================
 function setMeter(id, value, max) {
   const el = $(id);
+  const text = `${Math.floor(value)} / ${max}`;
+  if (el.lastMeter === text) return;
+  el.lastMeter = text;
   el.setAttribute('aria-valuemin', 0);
   el.setAttribute('aria-valuemax', max);
   el.setAttribute('aria-valuenow', Math.floor(value));
-  el.setAttribute('aria-valuetext', `${Math.floor(value)} / ${max}`);
+  el.setAttribute('aria-valuetext', text);
 }
 
 function updateHud(data) {
@@ -460,6 +463,7 @@ function updateHud(data) {
     $('bossName').textContent = data.boss.name[lang] || data.boss.name.zh;
     $('bossHpText').textContent = `${Math.ceil(data.boss.hp)} / ${data.boss.maxHp}`;
     $('bossHpFill').style.width = `${Math.max(0, (data.boss.hp / data.boss.maxHp) * 100)}%`;
+    setMeter('bossBarWrap', Math.ceil(data.boss.hp), data.boss.maxHp);
     renderBossMarks(data.boss.marks);
   } else {
     $('bossBarWrap').classList.add('hidden');
