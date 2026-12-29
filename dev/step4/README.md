@@ -13,7 +13,9 @@ Approved design:
   touch-only crystals about 150 px away that break it and stun for 2 s).
 - The map's boss arrives at 3:15. Big floor attacks never overlap (claimFloor) and start only on screen.
 - Win rate without shop upgrades should stay near 60 % on each map. Before step 4 the bot (botm.mjs, MP=<map>)
-  won 67 % on eden, 66 % on ark, 56 % on snow, about 105 runs each.
+  won 69 % on eden (n=220), 63 % on ark (n=230), 55 % on snow (n=258).
+- Status: eden built and merged into the working branch, 64.5 % (n=248), see tests/eden.mjs and botm-eden.mjs (its bot
+  avoids the marks). Not yet reviewed line by line. ark and snow not started. pick() also receives `game`.
 Tests: copy tests/ to a scratch folder, copy js/ into new/js beside them, run `node X.mjs ./new`.
 Nothing goes into main before the user says so.
 

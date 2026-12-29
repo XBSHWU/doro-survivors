@@ -17,7 +17,7 @@ function steer(g){const p=g.player,sp=g.getStats().speed,T=.4;let best=-1e9,bd=D
   if(s>best){best=s;bd=d}}g.pointer.active=true;g.pointer.dx=bd[0];g.pointer.dy=bd[1]}
 function choose(g,cs){const o=Object.keys(g.player.weapons);const w=c=>c.kind==='evolve'?1e6:c.kind==='weapon'?(c.isNew?(o.length<4?2:.5):4):(o.some(x=>cfg.WEAPONS[x].synergyPassive===c.id)&&c.isNew?5:c.id==='magnet'?1:2);const ws=cs.map(w);let r=Math.random()*ws.reduce((a,b)=>a+b,0);for(let i=0;i<cs.length;i++)if((r-=ws[i])<=0)return cs[i];return cs[0]}
 const t0=Date.now(),dt=1/30;let n=Math.floor(Math.random()*18);
-while(Date.now()-t0<secs*1000){const char=process.env.CH||cfg.CHARACTERS[n%6].id,map=cfg.MAPS[Math.floor(n/6)%3].id;n++;let pend=null,ev=null,phases=[];const queens=[];
+while(Date.now()-t0<secs*1000){const char=process.env.CH||cfg.CHARACTERS[n%6].id,map=process.env.MP||cfg.MAPS[Math.floor(n/6)%3].id;n++;let pend=null,ev=null,phases=[];const queens=[];
  const g=new DoroGame({getContext:noc,addEventListener(){}},{onLevelUp:c=>pend=c,onVictory:()=>ev='won',onGameOver:()=>ev='died',onBanner:k=>{if(/queenPhase/.test(k)){const q=queens.findLast(q=>!q.end);q&&q.ph.push(+(g.time-q.t).toFixed(1))}},onRunEvent:(t,x)=>{if(t==='bossKilled'&&x==='queen'){const q=queens.find(q=>!q.end&&!g.enemies.includes(q.e));if(q)q.end=g.time}}});
  const sp=g._spawnEnemyAt.bind(g);g._spawnEnemyAt=(ty,...a)=>{sp(ty,...a);if(ty==='queen'){const e=g.enemies.at(-1);queens.push({e,t:g.time,ph:[],hp:e.maxHp,endless:g.endless})}};
  let hurt=0;const dp=g._damagePlayer.bind(g);g._damagePlayer=a=>{const h=g.player.hp;dp(a);if(queens.some(q=>!q.end)&&g.player.hp<h)hurt+=h-g.player.hp};
