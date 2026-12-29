@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>DORO 倖存者 2.0 — 勝利女神妮姬版吸血鬼倖存者</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -10,11 +10,11 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <canvas id="gameCanvas"></canvas>
+  <canvas id="gameCanvas" tabindex="-1" data-i18n-label="gameArea"></canvas>
 
   <!-- ==================== IN-GAME HUD ==================== -->
   <div id="hud" class="hud hidden">
-    <div class="xp-bar-wrap">
+    <div id="xpBar" class="xp-bar-wrap" role="meter" data-i18n-label="xpBar">
       <div id="xpFill" class="xp-fill"></div>
       <div class="xp-label">
         <span id="hudLevel">LV 1</span>
@@ -24,8 +24,8 @@
     <div class="hud-top">
       <div class="hud-left">
         <div class="inv-group">
-          <div id="weaponSlots" class="slot-row"></div>
-          <div id="passiveSlots" class="slot-row passive-row"></div>
+          <div id="weaponSlots" class="slot-row" role="group" data-i18n-label="weaponSlots"></div>
+          <div id="passiveSlots" class="slot-row passive-row" role="group" data-i18n-label="passiveSlots"></div>
         </div>
       </div>
 
@@ -38,10 +38,10 @@
       </div>
 
       <div class="hud-right">
-        <div class="stat-pill">💀 <span id="hudKills">0</span></div>
-        <div class="stat-pill coin-pill">🍊 <span id="hudCoins">0</span></div>
-        <button id="btnMute" class="icon-btn" title="Mute (M)">🔊</button>
-        <button id="btnPause" class="icon-btn" title="Pause (P)">⏸</button>
+        <div class="stat-pill"><span role="img" data-i18n-label="kills">💀</span> <span id="hudKills">0</span></div>
+        <div class="stat-pill coin-pill"><span role="img" data-i18n-label="coins">🍊</span> <span id="hudCoins">0</span></div>
+        <button id="btnMute" class="icon-btn" data-i18n-label="muteBtn" aria-pressed="false">🔊</button>
+        <button id="btnPause" class="icon-btn" data-i18n-label="pauseBtn">⏸</button>
       </div>
     </div>
 
@@ -56,7 +56,7 @@
       </div>
     </div>
 
-    <div id="eventBanner" class="event-banner hidden"></div>
+    <div id="eventBanner" class="event-banner hidden" role="status"></div>
 
     <div class="hud-bottom">
       <div class="hp-panel">
@@ -64,7 +64,7 @@
           <span data-i18n="hp">生命</span>
           <span id="hudHpText">115 / 115</span>
         </div>
-        <div class="hp-track">
+        <div id="hpBar" class="hp-track" role="meter" data-i18n-label="hp">
           <div id="hudHpFill" class="hp-fill"></div>
         </div>
       </div>
@@ -80,7 +80,7 @@
   </div>
 
   <!-- ==================== FULL BURST CUT-IN ==================== -->
-  <div id="burstCutin" class="burst-cutin hidden">
+  <div id="burstCutin" class="burst-cutin hidden" aria-hidden="true">
     <div class="cutin-band">
       <canvas id="burstCanvas"></canvas>
       <div class="cutin-text">
@@ -97,9 +97,9 @@
       <div class="title-topbar">
         <div class="brand-chip">NIKKE × VAMPIRE SURVIVORS 2.0</div>
         <div class="topbar-actions">
-          <div class="meta-pill">🍊 <span id="titleCoins">0</span></div>
-          <div class="meta-pill">⏱ <span id="titleBestTime">00:00</span></div>
-          <div class="meta-pill">💀 <span id="titleBestKills">0</span></div>
+          <div class="meta-pill"><span role="img" data-i18n-label="coins">🍊</span> <span id="titleCoins">0</span></div>
+          <div class="meta-pill"><span role="img" data-i18n-label="bestTime">⏱</span> <span id="titleBestTime">00:00</span></div>
+          <div class="meta-pill"><span role="img" data-i18n-label="bestKills">💀</span> <span id="titleBestKills">0</span></div>
           <button id="btnLang" class="lang-btn">繁中 / EN</button>
           <button id="btnSettingsTitle" class="lang-btn settings-btn">⚙ <span data-i18n="settingsTitle">設定</span></button>
         </div>
@@ -107,7 +107,7 @@
 
       <div class="title-hero-grid">
         <div class="hero-visual-wrap">
-          <canvas id="titleHeroCanvas" class="hero-canvas"></canvas>
+          <canvas id="titleHeroCanvas" class="hero-canvas" aria-hidden="true"></canvas>
           <div class="hero-title-overlay">
             <h1 id="mainTitle" data-i18n="gameTitle">DORO 倖存者 2.0</h1>
             <p id="mainSubtitle" data-i18n="gameSubtitle">勝利女神：橘子與失樂園的無雙生存戰</p>
@@ -125,13 +125,13 @@
         </div>
 
         <div class="map-section">
-          <div class="section-label" data-i18n="selectMap">選擇戰場地圖</div>
-          <div id="mapGrid" class="map-grid"></div>
+          <div id="mapLabel" class="section-label" data-i18n="selectMap">選擇戰場地圖</div>
+          <div id="mapGrid" class="map-grid" role="radiogroup" aria-labelledby="mapLabel"></div>
         </div>
 
         <div class="char-section">
-          <div class="section-label" data-i18n="selectChar">選擇你的 Doro</div>
-          <div id="charGrid" class="char-grid"></div>
+          <div id="charLabel" class="section-label" data-i18n="selectChar">選擇你的 Doro</div>
+          <div id="charGrid" class="char-grid" role="radiogroup" aria-labelledby="charLabel"></div>
         </div>
       </div>
 
@@ -156,10 +156,10 @@
 
   <!-- ==================== EDEN SHOP MODAL ==================== -->
   <div id="shopModal" class="overlay hidden">
-    <div class="modal-card shop-card">
+    <div class="modal-card shop-card" role="dialog" aria-modal="true" aria-labelledby="shopModalTitle" tabindex="-1">
       <div class="modal-header">
         <div>
-          <h2 data-i18n="shopTitle">伊甸橘子商店</h2>
+          <h2 id="shopModalTitle" data-i18n="shopTitle">伊甸橘子商店</h2>
           <p class="modal-sub" data-i18n="shopSub">使用橘子幣永久強化所有 Doro 能力</p>
         </div>
         <div class="shop-coins">🍊 <span id="shopCoins">0</span></div>
@@ -176,22 +176,22 @@
 
   <!-- ==================== CODEX & ACHIEVEMENTS MODAL ==================== -->
   <div id="codexModal" class="overlay hidden">
-    <div class="modal-card codex-card">
+    <div class="modal-card codex-card" role="dialog" aria-modal="true" aria-labelledby="codexModalTitle" tabindex="-1">
       <div class="modal-header">
         <div>
-          <h2 data-i18n="codexTitle">成就與超武圖鑑</h2>
+          <h2 id="codexModalTitle" data-i18n="codexTitle">成就與超武圖鑑</h2>
           <p class="modal-sub" data-i18n="codexSub">解鎖成就領取橘子幣獎勵，並查看超武進化配方</p>
         </div>
         <div class="shop-coins">🍊 <span id="codexCoins">0</span></div>
       </div>
 
-      <div class="codex-tabs">
-        <button id="tabBtnAch" class="tab-btn active" data-i18n="tabAchievements">成就獎勵</button>
-        <button id="tabBtnRecipes" class="tab-btn" data-i18n="tabRecipes">超武配方</button>
+      <div class="codex-tabs" role="tablist">
+        <button id="tabBtnAch" class="tab-btn active" role="tab" aria-selected="true" aria-controls="achPanel" data-i18n="tabAchievements">成就獎勵</button>
+        <button id="tabBtnRecipes" class="tab-btn" role="tab" aria-selected="false" aria-controls="recipesPanel" data-i18n="tabRecipes">超武配方</button>
       </div>
 
-      <div id="achPanel" class="codex-panel"></div>
-      <div id="recipesPanel" class="codex-panel hidden"></div>
+      <div id="achPanel" class="codex-panel" role="tabpanel" aria-labelledby="tabBtnAch"></div>
+      <div id="recipesPanel" class="codex-panel hidden" role="tabpanel" aria-labelledby="tabBtnRecipes"></div>
 
       <div class="modal-actions" style="margin-top:14px">
         <button id="btnCodexClose" class="btn primary-btn" data-i18n="shopClose">返回</button>
@@ -201,10 +201,10 @@
 
   <!-- ==================== LEVEL-UP MODAL ==================== -->
   <div id="levelUpModal" class="overlay hidden">
-    <div class="modal-card levelup-card">
+    <div class="modal-card levelup-card" role="dialog" aria-modal="true" aria-labelledby="levelUpModalTitle" tabindex="-1">
       <div class="levelup-header">
         <div class="levelup-badge">EDEN SUPPLY</div>
-        <h2 data-i18n="levelUpTitle">LEVEL UP！選擇強化</h2>
+        <h2 id="levelUpModalTitle" data-i18n="levelUpTitle">LEVEL UP！選擇強化</h2>
         <p class="modal-sub" data-i18n="levelUpSub">從伊甸補給箱中挑選一項強化</p>
       </div>
       <div id="upgradeGrid" class="upgrade-grid"></div>
@@ -221,9 +221,9 @@
 
   <!-- ==================== TREASURE CHEST MODAL ==================== -->
   <div id="chestModal" class="overlay hidden">
-    <div class="modal-card chest-card">
-      <div class="chest-sparkles">✨🎁✨</div>
-      <h2 data-i18n="chestTitle">伊甸寶箱開啟！</h2>
+    <div class="modal-card chest-card" role="dialog" aria-modal="true" aria-labelledby="chestModalTitle" tabindex="-1">
+      <div class="chest-sparkles" aria-hidden="true">✨🎁✨</div>
+      <h2 id="chestModalTitle" data-i18n="chestTitle">伊甸寶箱開啟！</h2>
       <p class="modal-sub" data-i18n="chestSub">Doro 在萊徹殘骸裡翻出了好東西！</p>
       <div id="chestRewards" class="chest-rewards"></div>
       <div class="modal-actions center">
@@ -234,8 +234,8 @@
 
   <!-- ==================== PAUSE MODAL ==================== -->
   <div id="pauseModal" class="overlay hidden">
-    <div class="modal-card pause-card">
-      <h2 data-i18n="pauseTitle">戰鬥暫停</h2>
+    <div class="modal-card pause-card" role="dialog" aria-modal="true" aria-labelledby="pauseModalTitle" tabindex="-1">
+      <h2 id="pauseModalTitle" data-i18n="pauseTitle">戰鬥暫停</h2>
       <div class="modal-actions vertical">
         <button id="btnResume" class="btn primary-btn" data-i18n="resume">繼續戰鬥</button>
         <button id="btnRestartPause" class="btn secondary-btn" data-i18n="restart">重新開始</button>
@@ -247,8 +247,8 @@
 
   <!-- ==================== SETTINGS MODAL ==================== -->
   <div id="settingsModal" class="overlay hidden">
-    <div class="modal-card settings-card">
-      <h2 data-i18n="settingsTitle">設定</h2>
+    <div class="modal-card settings-card" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle" tabindex="-1">
+      <h2 id="settingsModalTitle" data-i18n="settingsTitle">設定</h2>
       <div class="settings-list">
         <label class="setting-row">
           <span data-i18n="setMusic">音樂音量</span>
@@ -281,10 +281,11 @@
 
   <!-- ==================== GAME OVER / VICTORY MODAL ==================== -->
   <div id="summaryModal" class="overlay hidden">
-    <div class="modal-card summary-card">
+    <div class="modal-card summary-card" role="dialog" aria-modal="true" aria-labelledby="summaryTitle" tabindex="-1">
       <div id="summaryBadge" class="summary-badge">RESULT</div>
       <h2 id="summaryTitle">Doro 倒下了...</h2>
       <p id="summarySub" class="modal-sub"></p>
+      <p id="summaryAch" class="summary-ach hidden" role="status"></p>
 
       <div class="summary-stats">
         <div class="sum-box">
