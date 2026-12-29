@@ -5,15 +5,13 @@
 import { onScreen, hurtByHazard } from './cast-tools.js';
 import { cachedSprite, stamp, turnStep, drawGlow } from './sprites.js';
 import { sound } from './audio.js';
+import {
+  COLORS, petalPath, bossTypes, createBlossomState, calmBlossom, moveBlossom, movePod, clearLostPods,
+  drawBlossomFloor, drawBlossomOver, paintBlossom, podPose, paintPod, paintPetal,
+} from './cast-eden-boss.js';
 
 const TAU = Math.PI * 2;
-const BODY = '#27142f';
-const PINK = '#ff5c9a';
-const CORE = '#ff1e6e';
-const HOT = '#ffe9f1';
-const STEM = '#58c98a';
-const HEAL = '#c4ff4d'; // yellower than the green gem, and never used for danger
-const DANGER = '#ff2348'; // solid edge with teeth: this will hurt you
+const { body: BODY, pink: PINK, core: CORE, hot: HOT, stem: STEM, leaf: LEAF, heal: HEAL, danger: DANGER } = COLORS;
 
 const BUD = { from: 0.7, share: 0.15 };
 const SEED = { fuse: 1.05, radius: 56, max: 8 };
@@ -181,15 +179,6 @@ function drawLink(ctx, { from, to, t }) {
 }
 
 // ==================== PICTURES ====================
-/** A pointed petal from 0,0 along +x */
-function petalPath(ctx, len, wide) {
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.bezierCurveTo(len * 0.18, -wide * 1.1, len * 0.72, -wide * 1.05, len, 0);
-  ctx.bezierCurveTo(len * 0.72, wide * 1.05, len * 0.18, wide * 1.1, 0, 0);
-  ctx.closePath();
-}
-
 /** A pointed bulb on two root feet, its core seen through a slit */
 function paintBud(ctx, r, flash, { tilt, step }) {
   ctx.lineJoin = ctx.lineCap = 'round';
@@ -206,7 +195,7 @@ function paintBud(ctx, r, flash, { tilt, step }) {
   }
 
   ctx.rotate(tilt);
-  ctx.fillStyle = flash ? '#ffffff' : '#1d3b31';
+  ctx.fillStyle = flash ? '#ffffff' : LEAF;
   ctx.lineWidth = 1.7;
   for (const s of [-1, 1]) {
     ctx.save();
@@ -292,13 +281,23 @@ function paintPollinator(ctx, r, flash, { step }) {
 
 const isHealing = (e) => e.type === 'pollinator' && e.freezeTimer <= 0;
 
+/** The queen fell: the field goes quiet for the victory */
+function clearHazards(game) {
+  game.castState.seeds = [];
+  for (const e of game.enemies) {
+    if (e.type === 'blossom') calmBlossom(game, e);
+    else if (e.type === 'pod') e.own.from = { hp: 0 };
+  }
+}
+
 // ==================== CAST ====================
 export const edenCast = {
-  boss: 'chatterbox',
+  boss: 'blossom',
 
   types: {
     bud: { hp: 52, speed: 50, damage: 13, radius: 17, xp: 6, mass: 1.5, tip: 'tipBud' },
     pollinator: { hp: 34, speed: 92, damage: 8, radius: 15, xp: 9, mass: 0.8, tip: 'tipPollinator' },
+    ...bossTypes,
   },
 
   painters: {
@@ -318,6 +317,8 @@ export const edenCast = {
       },
       paint: paintPollinator,
     },
+    pod: { reach: 1.7, pose: podPose, paint: paintPod },
+    blossom: { reach: 2.2, paintBoss: paintBlossom },
   },
 
   create: () => ({ seeds: [], links: [] }),
@@ -332,36 +333,46 @@ export const edenCast = {
 
   spawned(game, e) {
     if (e.type === 'pollinator') Object.assign(e.own, { charge: 0, drift: 0, side: Math.random() < 0.5 ? -1 : 1 });
+    else if (e.type === 'blossom') Object.assign(e.own, createBlossomState());
   },
 
   update(game, dt) {
+    clearLostPods(game);
     updateSeeds(game, dt);
     updateLinks(game, dt);
   },
 
   move(game, e, dt, to) {
-    if (e.type === 'pollinator') {
-      movePollinator(game, e, dt, to);
-      return;
+    if (e.type === 'blossom') moveBlossom(game, e, dt, to);
+    else if (e.type === 'pollinator') movePollinator(game, e, dt, to);
+    else if (e.type === 'pod') movePod(game, e, dt, to);
+    else {
+      e.vx = (to.dx / to.dist) * e.speed * to.slowMult;
+      e.vy = (to.dy / to.dist) * e.speed * to.slowMult;
     }
-    const { dx, dy, dist, slowMult } = to;
-    e.vx = (dx / dist) * e.speed * slowMult;
-    e.vy = (dy / dist) * e.speed * slowMult;
   },
 
   killed(game, e, weaponId) {
     if (e.type === 'bud') dropSeed(game, e, weaponId);
-    else if (e.isFinalBoss) game.castState.seeds = [];
+    else if (e.type === 'blossom') calmBlossom(game, e);
+    else if (e.isFinalBoss) clearHazards(game);
   },
 
   drawFloor(ctx, game) {
     for (const e of game.enemies) {
-      if (isHealing(e) && onScreen(game, e.x, e.y, -PULSE.radius)) drawHealRing(ctx, e);
+      if (e.type === 'blossom') drawBlossomFloor(ctx, e);
+      else if (isHealing(e) && onScreen(game, e.x, e.y, -PULSE.radius)) drawHealRing(ctx, e);
     }
     for (const s of game.castState.seeds) drawSeedGround(ctx, s);
   },
 
   drawOver(ctx, game) {
+    for (const e of game.enemies) if (e.type === 'blossom') drawBlossomOver(ctx, e);
+    for (const b of game.enemyBullets) {
+      if (b.petal === undefined) continue;
+      const [step, angle] = turnStep(b.petal, 48);
+      stamp(ctx, cachedSprite(`petal|${step}`, 21, (c) => paintPetal(c, angle)), b.x, b.y);
+    }
     for (const link of game.castState.links) drawLink(ctx, link);
     for (const s of game.castState.seeds) drawSeedEdge(ctx, s);
   },
