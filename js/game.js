@@ -5,6 +5,7 @@
 import { CHARACTERS, WEAPONS, PASSIVES, ENEMY_TYPES } from './config.js';
 import { sound } from './audio.js';
 import {
+  setSpriteScale,
   drawBattlefield,
   drawMapProp,
   drawDoro,
@@ -31,6 +32,11 @@ const BOSS_DEATH_TIME = 1.3;
 const VICTORY_DELAY = 1.9; // lets the final boss finish exploding
 const SLOW_MO_SPEED = 0.35;
 
+// Lower the resolution only if the device keeps struggling (see _watchFrameRate)
+const QUALITY_STEPS = [1, 0.8, 0.62];
+const PACE_WINDOW = 3; // seconds
+const SLOW_FRAME = 1 / 42;
+
 const HEAVY_TYPES = new Set(['shield', 'artillery', 'thief']);
 const CORPSE_STYLES = {
   orange: 'fly', orbit: 'fly', katana: 'fly', burst: 'fly', bomb: 'fly',
@@ -51,13 +57,11 @@ export class DoroGame {
     this.settings = { shake: true, flash: true, damageNums: true };
     this.effects = new Effects();
     this.needsRender = false;
+    this.quality = 0; // index into QUALITY_STEPS
+    this.pace = { time: 0, frames: 0, slowWindows: 0, before: 0, settled: false };
 
     this.keys = new Set();
     this.pointer = { active: false, id: null, originX: 0, originY: 0, x: 0, y: 0, dx: 0, dy: 0 };
-
-    this.width = window.innerWidth;
-    this.height = window.innerHeight;
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
 
     this.resize();
     this._bindInputs();
@@ -70,7 +74,7 @@ export class DoroGame {
   resize() {
     this.width = window.innerWidth;
     this.height = window.innerHeight;
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2) * QUALITY_STEPS[this.quality];
     this.canvas.width = Math.floor(this.width * this.dpr);
     this.canvas.height = Math.floor(this.height * this.dpr);
     this.needsRender = true; // resizing wipes the canvas
@@ -391,16 +395,51 @@ export class DoroGame {
     // Schedule first so one bad frame cannot stop the game for good
     this.rafId = requestAnimationFrame((t) => this._loop(t));
 
-    const dt = Math.min(0.05, (now - this.lastFrameTime) / 1000);
+    const elapsed = (now - this.lastFrameTime) / 1000;
+    const dt = Math.min(0.05, elapsed);
     this.lastFrameTime = now;
 
     // Nothing moves behind a dialog, so there is nothing new to draw
     const active = this.state === 'playing';
-    if (active) this._advance(dt);
+    if (active) {
+      this._watchFrameRate(elapsed);
+      this._advance(dt);
+    }
     if (this.state !== 'idle' && (active || this.needsRender)) {
       this.needsRender = false;
       this._render();
     }
+  }
+
+  /**
+   * After two slow windows in a row, try one step less resolution. If that does not
+   * help, the screen is not the problem (a 30 fps battery saver, say), so undo it.
+   * Quality never climbs back by itself: at most two steps down, and no flicker.
+   */
+  _watchFrameRate(elapsed) {
+    const pace = this.pace;
+    if (pace.settled || elapsed <= 0 || elapsed > 0.25) return; // a gap is a switched tab, not a slow frame
+    pace.time += elapsed;
+    pace.frames += 1;
+    if (pace.time < PACE_WINDOW) return;
+    const average = pace.time / pace.frames;
+    pace.time = 0;
+    pace.frames = 0;
+
+    if (pace.before > 0) {
+      const helped = average < pace.before * 0.88;
+      if (!helped) this.quality -= 1;
+      pace.settled = !helped || this.quality === QUALITY_STEPS.length - 1;
+      pace.before = 0;
+      if (!helped) this.resize();
+      return;
+    }
+    pace.slowWindows = average > SLOW_FRAME ? pace.slowWindows + 1 : 0;
+    if (pace.slowWindows < 2) return;
+    pace.slowWindows = 0;
+    pace.before = average;
+    this.quality += 1;
+    this.resize();
   }
 
   /** Runs the battle at normal speed, slowed, or paused for a boss entrance */
@@ -2051,8 +2090,11 @@ export class DoroGame {
 
     const shake = this.settings.shake ? this.shake : 0;
     const view = this._cameraView();
-    const camX = view.x + (Math.random() - 0.5) * shake;
-    const camY = view.y + (Math.random() - 0.5) * shake;
+    // Scroll in whole screen pixels: sprites stay sharp and copy much faster
+    const snap = (n) => Math.round(n * this.dpr) / this.dpr;
+    const camX = this.width / 2 - snap(this.width / 2 - view.x - (Math.random() - 0.5) * shake);
+    const camY = this.height / 2 - snap(this.height / 2 - view.y - (Math.random() - 0.5) * shake);
+    setSpriteScale(view.zoom > 1.15 ? Math.max(2, this.dpr) : this.dpr);
 
     ctx.save();
     if (view.zoom !== 1) {

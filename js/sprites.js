@@ -3,23 +3,87 @@
 // ============================================================
 
 // ==================== SPRITE CACHE ====================
-// Shadows and gradients are slow, so draw them once and reuse the picture.
-const SPRITE_SCALE = 2; // matches the highest pixel ratio the game renders at
+// Shadows, gradients and rotated pictures are slow; copying a ready-made picture
+// onto whole pixels is not. So sprites are painted once, at the exact size (and
+// angle) they appear on screen, then stamped.
+const MAX_SPRITE_BYTES = 64 * 1024 * 1024;
+const FINE = 2; // for sprites that are stretched or turned while drawing
+let spriteScale = 2; // screen pixels per game unit
+let spriteBytes = 0;
 const spriteCache = new Map();
 
+/** Call before drawing, whenever the canvas resolution may have changed */
+export function setSpriteScale(scale) {
+  spriteScale = scale;
+}
+
 /** half: distance from the sprite's centre to its edge, in game units */
-function cachedSprite(key, half, paint) {
-  let canvas = spriteCache.get(key);
+function cachedSprite(key, half, paint, scale = spriteScale) {
+  const fullKey = `${key}@${scale}`;
+  let canvas = spriteCache.get(fullKey);
   if (!canvas) {
     canvas = document.createElement('canvas');
-    canvas.width = canvas.height = Math.ceil(half * 2 * SPRITE_SCALE);
+    const middle = Math.ceil(half * scale); // whole number, so stamps land on whole pixels
+    canvas.width = canvas.height = middle * 2;
     const ctx = canvas.getContext('2d');
-    ctx.scale(SPRITE_SCALE, SPRITE_SCALE);
-    ctx.translate(half, half);
-    paint(ctx);
-    spriteCache.set(key, canvas);
+    ctx.translate(middle, middle);
+    ctx.scale(scale, scale);
+    paint(ctx, scale);
+    spriteBytes += canvas.width * canvas.height * 4;
+    for (const [oldKey, old] of spriteCache) {
+      if (spriteBytes <= MAX_SPRITE_BYTES) break;
+      spriteBytes -= old.width * old.height * 4;
+      spriteCache.delete(oldKey);
+    }
+    spriteCache.set(fullKey, canvas);
   }
   return canvas;
+}
+
+/** Draws a sprite at its own size, nudged to the nearest whole pixel */
+function stamp(ctx, sprite, x, y) {
+  const middle = sprite.width / 2;
+  const left = (Math.round(x * spriteScale) - middle) / spriteScale;
+  const top = (Math.round(y * spriteScale) - middle) / spriteScale;
+  const size = sprite.width / spriteScale;
+  ctx.drawImage(sprite, left, top, size, size);
+}
+
+/** Nearest of `steps` equal slices of a turn, as [slice, angle] */
+function turnStep(angle, steps, turn = Math.PI * 2) {
+  const i = ((Math.round((angle / turn) * steps) % steps) + steps) % steps;
+  return [i, (i / steps) * turn];
+}
+
+const MAX_BACKDROP_PIXELS = 3e6;
+const vignettes = new Map();
+
+/** Edge glow over the whole screen; `inner` and `outer` are fractions of its size */
+function drawVignette(ctx, kind, width, height, inner, outer, rgb, alpha) {
+  let v = vignettes.get(kind);
+  if (!v || v.width !== width || v.height !== height || v.scale !== spriteScale) {
+    const canvas = document.createElement('canvas');
+    const w = Math.ceil(width * spriteScale);
+    const h = Math.ceil(height * spriteScale);
+    const shrink = w * h > MAX_BACKDROP_PIXELS ? 2 : 1; // very large screens: it is only a soft glow
+    canvas.width = Math.ceil(w / shrink);
+    canvas.height = Math.ceil(h / shrink);
+    const c = canvas.getContext('2d');
+    c.scale(spriteScale / shrink, spriteScale / shrink);
+    const g = c.createRadialGradient(
+      width / 2, height / 2, Math.min(width, height) * inner,
+      width / 2, height / 2, Math.max(width, height) * outer
+    );
+    g.addColorStop(0, `rgba(${rgb}, 0)`);
+    g.addColorStop(1, `rgba(${rgb}, 1)`);
+    c.fillStyle = g;
+    c.fillRect(0, 0, width + 2, height + 2);
+    v = { canvas, width, height, scale: spriteScale, shrink };
+    vignettes.set(kind, v);
+  }
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(v.canvas, 0, 0, (v.canvas.width * v.shrink) / spriteScale, (v.canvas.height * v.shrink) / spriteScale);
+  ctx.globalAlpha = 1;
 }
 
 /** Soft round glow; `hot` gives it a white centre */
@@ -41,7 +105,7 @@ export function getGlowSprite(color, hot = false) {
     fade.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = fade;
     ctx.fillRect(-64, -64, 128, 128);
-  });
+  }, FINE);
 }
 
 function drawGlow(ctx, x, y, r, color) {
@@ -50,22 +114,23 @@ function drawGlow(ctx, x, y, r, color) {
 
 /** Still pictures of an enemy, for its death animation */
 export function getEnemySprite(e) {
-  const half = Math.ceil(e.radius * (e.isBoss ? 2.2 : 1.6) + 8);
+  const half = Math.ceil(e.isBoss || e.type === 'thief' ? e.radius * (e.isBoss ? 2.2 : 1.6) + 8 : e.radius * 1.35 + 4);
   const still = (hitFlash) => (ctx) => drawEnemy(ctx, {
     type: e.type, x: 0, y: 0, radius: e.radius, isBoss: e.isBoss, hitFlash, noShadow: true,
     seed: 0, vx: 1, vy: 0, freezeTimer: 0, slowTimer: 0, telegraphTimer: 0,
   }, 0);
   return {
     half,
-    normal: cachedSprite(`${e.type}|normal`, half, still(0)),
-    white: cachedSprite(`${e.type}|white`, half, still(1)),
+    normal: cachedSprite(`${e.type}|normal`, half, still(0), FINE),
+    white: cachedSprite(`${e.type}|white`, half, still(1), FINE),
   };
 }
 
 /** Juice and Eden-scorch puddles */
 export function drawPool(ctx, pool, alpha) {
-  const sprite = cachedSprite(pool.isEdenScorch ? 'pool|eden' : 'pool|juice', 128, (c) => {
-    const g = c.createRadialGradient(0, 0, 128 * 0.15, 0, 0, 128);
+  const r = Math.round(pool.radius);
+  const sprite = cachedSprite(`pool|${pool.isEdenScorch ? 'eden' : 'juice'}|${r}`, r, (c) => {
+    const g = c.createRadialGradient(0, 0, r * 0.15, 0, 0, r);
     if (pool.isEdenScorch) {
       g.addColorStop(0, 'rgba(56, 239, 219, 1)');
       g.addColorStop(0.65, 'rgba(255, 110, 180, 0.7)');
@@ -76,29 +141,34 @@ export function drawPool(ctx, pool, alpha) {
       g.addColorStop(1, 'rgba(255, 140, 0, 0)');
     }
     c.fillStyle = g;
-    c.fillRect(-128, -128, 256, 256);
+    c.fillRect(-r, -r, r * 2, r * 2);
   });
   ctx.globalAlpha = alpha;
-  ctx.drawImage(sprite, pool.x - pool.radius, pool.y - pool.radius, pool.radius * 2, pool.radius * 2);
+  stamp(ctx, sprite, pool.x, pool.y);
   ctx.globalAlpha = 1;
 }
 
 export function drawEnemyBullet(ctx, b) {
-  drawGlow(ctx, b.x, b.y, b.radius + 9, '#ff0a54');
-  ctx.fillStyle = '#ff0a54';
-  ctx.beginPath(); ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#ffd6e0';
-  ctx.beginPath(); ctx.arc(b.x, b.y, b.radius * 0.42, 0, Math.PI * 2); ctx.fill();
+  const r = b.radius;
+  stamp(ctx, cachedSprite(`bullet|${r}`, r + 9, (c) => {
+    drawGlow(c, 0, 0, r + 9, '#ff0a54');
+    c.fillStyle = '#ff0a54';
+    c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#ffd6e0';
+    c.beginPath(); c.arc(0, 0, r * 0.42, 0, Math.PI * 2); c.fill();
+  }), b.x, b.y);
 }
 
 /** Turret laser, burst star and burst missile */
 export function drawBolt(ctx, pr) {
   const isLaser = pr.kind === 'turretShot';
   const color = isLaser ? (pr.evolved ? '#38efdb' : '#ff6eb4') : (pr.kind === 'burstStar' ? '#ff6eb4' : '#ffd166');
-  const sprite = cachedSprite(`bolt|${isLaser}|${color}`, 24, (c) => {
+  const [step, angle] = turnStep(pr.rot, 48);
+  const sprite = cachedSprite(`bolt|${isLaser}|${color}|${step}`, 24, (c, scale) => {
+    c.rotate(angle);
     c.fillStyle = color;
     c.shadowColor = color;
-    c.shadowBlur = (isLaser ? 8 : 10) * SPRITE_SCALE; // blur ignores the context scale
+    c.shadowBlur = (isLaser ? 8 : 10) * scale; // blur ignores the context scale
     if (isLaser) {
       c.fillRect(-10, -2.5, 20, 5);
     } else {
@@ -106,32 +176,10 @@ export function drawBolt(ctx, pr) {
       c.fill();
     }
   });
-  ctx.save();
-  ctx.translate(pr.x, pr.y);
-  ctx.rotate(pr.rot);
-  ctx.drawImage(sprite, -24, -24, 48, 48);
-  ctx.restore();
+  stamp(ctx, sprite, pr.x, pr.y);
 }
 
-const tilePatterns = new Map();
 const TILE = 96;
-
-function getTilePattern(ctx, palette) {
-  let pattern = tilePatterns.get(palette.bg);
-  if (!pattern) {
-    const c = document.createElement('canvas');
-    c.width = c.height = TILE * 2;
-    const cc = c.getContext('2d');
-    cc.fillStyle = palette.bg;
-    cc.fillRect(0, 0, TILE * 2, TILE * 2);
-    cc.fillStyle = palette.alt;
-    cc.fillRect(0, 0, TILE, TILE);
-    cc.fillRect(TILE, TILE, TILE, TILE);
-    pattern = ctx.createPattern(c, 'repeat');
-    tilePatterns.set(palette.bg, pattern);
-  }
-  return pattern;
-}
 
 /**
  * Draw any of the 3 tactical battlefields: 'eden' | 'ark' | 'snow'
@@ -155,17 +203,20 @@ export function drawBattlefield(ctx, camX, camY, width, height, time, burstAlpha
   ctx.save();
   ctx.translate(width / 2 - camX, height / 2 - camY);
 
-  // Checkerboard and grid lines in two draws, however large the screen is
-  ctx.fillStyle = getTilePattern(ctx, palette);
-  ctx.fillRect(startX, startY, endX - startX, endY - startY);
-  ctx.strokeStyle = burstAlpha > 0.05
+  // Plain rectangles: a repeating pattern looks tidier but costs about 25 times more
+  ctx.fillStyle = palette.alt;
+  for (let gx = startX; gx <= endX; gx += tile) {
+    const shift = (Math.round(gx / tile) + Math.round(startY / tile)) % 2 === 0 ? 0 : tile;
+    for (let gy = startY + shift; gy <= endY; gy += tile * 2) ctx.fillRect(gx, gy, tile, tile);
+  }
+  ctx.fillStyle = burstAlpha > 0.05
     ? `rgba(255, 110, 180, ${0.14 + burstAlpha * 0.16})`
     : (feverAlpha > 0.05 ? `rgba(255, 209, 102, ${0.14 + feverAlpha * 0.14})` : palette.line);
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  for (let gx = startX; gx <= endX; gx += tile) { ctx.moveTo(gx, startY); ctx.lineTo(gx, endY); }
-  for (let gy = startY; gy <= endY; gy += tile) { ctx.moveTo(startX, gy); ctx.lineTo(endX, gy); }
-  ctx.stroke();
+  for (let gy = startY; gy <= endY; gy += tile) {
+    ctx.fillRect(startX, gy - 1, endX - startX, 2);
+    // Stop short of the crossings, or they would show as brighter dots
+    for (let gx = startX; gx <= endX; gx += tile) ctx.fillRect(gx - 1, gy + 1, 2, tile - 2);
+  }
 
   for (let gx = startX; gx <= endX; gx += tile) {
     for (let gy = startY; gy <= endY; gy += tile) {
@@ -241,26 +292,12 @@ export function drawBattlefield(ctx, camX, camY, width, height, time, burstAlpha
 
   // Golden Mandarin Fever warm radiant vignette
   if (feverAlpha > 0.01) {
-    const grad = ctx.createRadialGradient(
-      width / 2, height / 2, Math.min(width, height) * 0.28,
-      width / 2, height / 2, Math.max(width, height) * 0.75
-    );
-    grad.addColorStop(0, 'rgba(255, 209, 102, 0)');
-    grad.addColorStop(1, `rgba(255, 168, 0, ${0.28 * feverAlpha})`);
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, width, height);
+    drawVignette(ctx, 'fever', width, height, 0.28, 0.75, '255, 168, 0', 0.28 * feverAlpha);
   }
 
   // Full Burst pink edge glow
   if (burstAlpha > 0.01) {
-    const grad = ctx.createRadialGradient(
-      width / 2, height / 2, Math.min(width, height) * 0.25,
-      width / 2, height / 2, Math.max(width, height) * 0.72
-    );
-    grad.addColorStop(0, 'rgba(255, 110, 180, 0)');
-    grad.addColorStop(1, `rgba(255, 70, 165, ${0.28 * burstAlpha})`);
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, width, height);
+    drawVignette(ctx, 'burst', width, height, 0.25, 0.72, '255, 70, 165', 0.28 * burstAlpha);
   }
 }
 
@@ -309,22 +346,24 @@ export function drawMapProp(ctx, prop, time) {
     ctx.fillText('⚡', 0, 1);
   } else if (prop.kind === 'crystal') {
     const flash = prop.hitFlash > 0;
-    const pulse = 1 + Math.sin(time * 5 + prop.seed) * 0.08;
-    ctx.shadowColor = '#74c0fc';
-    ctx.shadowBlur = 14;
-    ctx.fillStyle = flash ? '#ffffff' : '#74c0fc';
-    ctx.strokeStyle = '#e7f5ff';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, -22 * pulse);
-    ctx.lineTo(15 * pulse, -3);
-    ctx.lineTo(9 * pulse, 18 * pulse);
-    ctx.lineTo(-9 * pulse, 18 * pulse);
-    ctx.lineTo(-15 * pulse, -3);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.shadowBlur = 0;
+    const level = Math.round(Math.sin(time * 5 + prop.seed) * 6);
+    const pulse = 1 + (level / 6) * 0.08;
+    stamp(ctx, cachedSprite(`crystal|${flash}|${level}`, 44, (c, scale) => {
+      c.shadowColor = '#74c0fc';
+      c.shadowBlur = 14 * scale;
+      c.fillStyle = flash ? '#ffffff' : '#74c0fc';
+      c.strokeStyle = '#e7f5ff';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(0, -22 * pulse);
+      c.lineTo(15 * pulse, -3);
+      c.lineTo(9 * pulse, 18 * pulse);
+      c.lineTo(-9 * pulse, 18 * pulse);
+      c.lineTo(-15 * pulse, -3);
+      c.closePath();
+      c.fill();
+      c.stroke();
+    }), 0, 0);
   }
 
   ctx.restore();
@@ -349,7 +388,7 @@ export function drawDoro(ctx, x, y, opts = {}) {
   const sprite = cachedSprite(key, half, (c) => paintDoro(c, 0, 0, {
     ...opts, walkPhase: (frame / MINI_FRAMES) * Math.PI * 2, time: frame / MINI_FRAMES,
   }));
-  ctx.drawImage(sprite, x - half, y - half, half * 2, half * 2);
+  stamp(ctx, sprite, x, y);
 }
 
 function paintDoro(ctx, x, y, opts) {
@@ -629,7 +668,10 @@ function paintDoro(ctx, x, y, opts) {
     ctx.restore();
     drawRibbonBow(ctx, -2, -14.5, '#e0ffff', '#38efdb');
   } else if (variant === 'gremlin') {
-    drawMandarin(ctx, 1, -18, 8.5, 0, false);
+    ctx.save();
+    ctx.translate(1, -18);
+    paintMandarin(ctx, 8.5, false);
+    ctx.restore();
   } else if (variant === 'scarlet') {
     // Iconic Scarlet wide bamboo straw hat (斗笠)!
     ctx.save();
@@ -785,22 +827,20 @@ function drawRibbonBow(ctx, x, y, fill, outline) {
 }
 
 export function drawMandarin(ctx, x, y, radius, angle = 0, evolved = false) {
-  const size = Math.max(1, Math.round(radius)); // whole sizes keep the cache small
-  const half = Math.ceil(size * 1.4) + (evolved ? 18 : 3);
-  const sprite = cachedSprite(`mandarin|${size}|${evolved}`, half, (c) => paintMandarin(c, size, evolved));
-  const r = half * (radius / size);
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(angle);
-  ctx.drawImage(sprite, -r, -r, r * 2, r * 2);
-  ctx.restore();
+  const size = Math.max(1, Math.round(radius * 2) / 2); // half steps keep the cache small
+  const half = size * 1.4 + (evolved ? 18 : 3);
+  const [step, turned] = turnStep(angle, 32);
+  stamp(ctx, cachedSprite(`mandarin|${size}|${evolved}|${step}`, half, (c, scale) => {
+    c.rotate(turned);
+    paintMandarin(c, size, evolved, scale);
+  }), x, y);
 }
 
-function paintMandarin(ctx, radius, evolved) {
+function paintMandarin(ctx, radius, evolved, scale = 1) {
   ctx.save();
   if (evolved) {
     ctx.shadowColor = '#ffd166';
-    ctx.shadowBlur = 14 * SPRITE_SCALE; // blur ignores the context scale
+    ctx.shadowBlur = 14 * scale; // blur ignores the context scale
   }
   const grad = ctx.createRadialGradient(-radius * 0.3, -radius * 0.3, radius * 0.15, 0, 0, radius);
   if (evolved) {
@@ -835,6 +875,9 @@ function paintMandarin(ctx, radius, evolved) {
   ctx.restore();
 }
 
+// How far each stroke reaches past the blade (screen pixels), and its strength
+const SLASH_GLOW = [[19, 0.018], [13.5, 0.05], [9, 0.1], [5.4, 0.13], [1.8, 0.2]];
+
 /**
  * Draw Scarlet Katana crescent slash VFX
  */
@@ -848,13 +891,20 @@ export function drawKatanaSlash(ctx, s) {
 
   const r = s.radius * (0.78 + prog * 0.32);
   const spread = s.evolved ? Math.PI * 1.85 : Math.PI * 0.78;
-  ctx.strokeStyle = s.evolved ? '#ff0a54' : '#ff3864';
-  ctx.shadowColor = '#ff2a85';
-  ctx.shadowBlur = 18;
-  ctx.lineWidth = (s.evolved ? 22 : 14) * (1 - prog * 0.55);
+  const width = (s.evolved ? 22 : 14) * (1 - prog * 0.55);
   ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.arc(0, 0, r, -spread / 2, spread / 2);
+  // Stacked strokes stand in for a shadow, which cost more than the rest of the frame
+  ctx.strokeStyle = '#ff2a85';
+  for (const [reach, strength] of SLASH_GLOW) {
+    ctx.globalAlpha = alpha * strength;
+    ctx.lineWidth = width + (reach * 2) / spriteScale;
+    ctx.stroke();
+  }
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = s.evolved ? '#ff0a54' : '#ff3864';
+  ctx.lineWidth = width;
   ctx.stroke();
 
   ctx.strokeStyle = '#fff0f6';
@@ -956,33 +1006,87 @@ export function drawTurret(ctx, tr, time) {
   ctx.restore();
 }
 
+/** Which ready-made picture shows this enemy now: [frame, pose] */
+function enemyPose(e, time) {
+  const wobble = Math.sin(time * 9 + e.seed);
+  if (e.type === 'drone' || e.type === 'spider') {
+    // One loop holds three wobbles and four or five steps
+    const [frame, turn] = turnStep(time * 3 + e.seed, 48);
+    return [frame, { tilt: Math.sin(turn * 3) * 0.08, step: turn * (e.type === 'drone' ? 4 : 5) }];
+  }
+  if (e.type === 'charger') {
+    const [frame, turn] = turnStep(Math.atan2(e.vy || 0, e.vx || 1), 64);
+    return [frame, { tilt: turn, step: 0 }];
+  }
+  if (e.type === 'artillery') {
+    // An octagon looks the same after an eighth of a turn
+    const [frame, turn] = turnStep(wobble * 0.08 + time * 0.8, 24, Math.PI / 4);
+    return [frame, { tilt: turn, step: 0 }];
+  }
+  const level = Math.round(wobble * 4);
+  return [level, { tilt: (level / 4) * 0.08, step: 0 }];
+}
+
 /**
  * Draw NIKKE Rapture-inspired enemies & Tyrant Bosses (including Alteisen Train!)
  */
 export function drawEnemy(ctx, e, time) {
-  ctx.save();
-  ctx.translate(e.x, e.y);
-
-  if (!e.noShadow) {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
-    ctx.beginPath();
-    ctx.ellipse(0, e.radius * 0.85, e.radius * 0.88, e.radius * 0.32, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  const wobble = Math.sin(time * 9 + e.seed) * 0.08;
-  const flash = e.hitFlash > 0;
   const r = e.radius;
+  const flash = e.hitFlash > 0;
 
-  if (e.isBoss) {
-    drawBossSprite(ctx, e, time, flash);
+  if (e.isBoss || e.type === 'thief' || e.noShadow) {
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    if (!e.noShadow) paintEnemyShadow(ctx, r);
+    if (e.isBoss) drawBossSprite(ctx, e, time, flash);
+    else if (e.type === 'thief') paintThief(ctx, r, flash, time, Math.sin(time * 9 + e.seed) * 0.08);
+    else paintEnemy(ctx, e.type, r, flash, enemyPose(e, time)[1]);
     ctx.restore();
-    return;
+    if (e.isBoss) return;
+  } else {
+    const [frame, pose] = enemyPose(e, time);
+    stamp(ctx, cachedSprite(`${e.type}|${r}|${flash}|${frame}`, r * 1.4 + 3, (c) => {
+      paintEnemyShadow(c, r);
+      paintEnemy(c, e.type, r, flash, pose);
+    }), e.x, e.y);
   }
 
-  ctx.rotate(wobble);
+  // Frozen / slowed ring
+  if (e.freezeTimer > 0) {
+    ctx.strokeStyle = '#74c0fc';
+    ctx.fillStyle = 'rgba(116, 192, 252, 0.32)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(e.x, e.y, r + 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  } else if (e.slowTimer > 0) {
+    ctx.strokeStyle = 'rgba(255, 183, 3, 0.7)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(e.x, e.y, r + 3, 0, Math.PI * 2); ctx.stroke();
+  }
+}
 
-  if (e.type === 'drone') {
+function paintEnemyShadow(ctx, r) {
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+  ctx.beginPath();
+  ctx.ellipse(0, r * 0.85, r * 0.88, r * 0.32, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function paintThief(ctx, r, flash, time, tilt) {
+  ctx.rotate(tilt);
+  ctx.fillStyle = flash ? '#ffffff' : '#3a2210';
+  ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(0, 2, r * 0.85, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = `rgba(255, 209, 102, ${0.45 + Math.sin(time * 12) * 0.3})`;
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(0, 0, r * 1.22, 0, Math.PI * 2); ctx.stroke();
+  drawMandarin(ctx, 0, -r * 0.65, 9.5, time * 4, true);
+}
+
+/** tilt: body angle; step: how far the legs are through their walk */
+function paintEnemy(ctx, type, r, flash, { tilt, step }) {
+  ctx.rotate(tilt);
+
+  if (type === 'drone') {
     ctx.fillStyle = flash ? '#ffffff' : '#26182c';
     ctx.strokeStyle = flash ? '#ff99cc' : '#ff2e63';
     ctx.lineWidth = 2;
@@ -991,8 +1095,8 @@ export function drawEnemy(ctx, e, time) {
     ctx.lineWidth = 2.6;
     for (let s of [-1, 1]) {
       ctx.beginPath();
-      ctx.moveTo(s * r * 0.7, -2); ctx.lineTo(s * r * 1.25, -6 + Math.sin(time * 12 + e.seed) * 3);
-      ctx.moveTo(s * r * 0.7, 4); ctx.lineTo(s * r * 1.2, 8 - Math.sin(time * 12 + e.seed) * 3);
+      ctx.moveTo(s * r * 0.7, -2); ctx.lineTo(s * r * 1.25, -6 + Math.sin(step) * 3);
+      ctx.moveTo(s * r * 0.7, 4); ctx.lineTo(s * r * 1.2, 8 - Math.sin(step) * 3);
       ctx.stroke();
     }
     drawGlow(ctx, 0, 0, r * 0.36 + 9, '#ff1e56');
@@ -1000,11 +1104,11 @@ export function drawEnemy(ctx, e, time) {
     ctx.beginPath(); ctx.arc(0, 0, r * 0.36, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#ffd6e0';
     ctx.beginPath(); ctx.arc(-2, -2, r * 0.14, 0, Math.PI * 2); ctx.fill();
-  } else if (e.type === 'spider') {
+  } else if (type === 'spider') {
     ctx.strokeStyle = flash ? '#ffffff' : '#ff3864';
     ctx.lineWidth = 2.2;
     for (let i = -1; i <= 1; i++) {
-      const legWave = Math.sin(time * 14 + e.seed + i) * 4;
+      const legWave = Math.sin(step + i) * 4;
       ctx.beginPath();
       ctx.moveTo(-r * 0.5, i * 5); ctx.lineTo(-r * 1.25, i * 9 + legWave);
       ctx.moveTo(r * 0.5, i * 5); ctx.lineTo(r * 1.25, i * 9 - legWave);
@@ -1017,7 +1121,7 @@ export function drawEnemy(ctx, e, time) {
     for (let i = -1; i <= 1; i++) {
       ctx.beginPath(); ctx.arc(i * 4.5, -1, 2.2, 0, Math.PI * 2); ctx.fill();
     }
-  } else if (e.type === 'shield') {
+  } else if (type === 'shield') {
     ctx.fillStyle = flash ? '#ffffff' : '#2d1936';
     ctx.strokeStyle = flash ? '#ffffff' : '#b5179e';
     ctx.lineWidth = 3;
@@ -1026,9 +1130,7 @@ export function drawEnemy(ctx, e, time) {
     drawPolygon(ctx, 0, 0, r * 0.56, 6, Math.PI / 6); ctx.stroke();
     ctx.fillStyle = '#ff0a54';
     ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.fill();
-  } else if (e.type === 'charger') {
-    const ang = Math.atan2(e.vy || 0, e.vx || 1);
-    ctx.rotate(ang - wobble);
+  } else if (type === 'charger') {
     ctx.fillStyle = flash ? '#ffffff' : '#2a1228';
     ctx.strokeStyle = '#ff3864'; ctx.lineWidth = 2;
     ctx.beginPath();
@@ -1036,36 +1138,14 @@ export function drawEnemy(ctx, e, time) {
     ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#ff9900';
     ctx.beginPath(); ctx.arc(r * 0.15, 0, 3.5, 0, Math.PI * 2); ctx.fill();
-  } else if (e.type === 'artillery') {
+  } else if (type === 'artillery') {
     ctx.fillStyle = flash ? '#ffffff' : '#2b1433';
     ctx.strokeStyle = '#ff5c8a'; ctx.lineWidth = 2.4;
-    drawPolygon(ctx, 0, 0, r * 0.95, 8, time * 0.8); ctx.fill(); ctx.stroke();
+    drawPolygon(ctx, 0, 0, r * 0.95, 8, 0); ctx.fill(); ctx.stroke();
     drawGlow(ctx, 0, 0, r * 0.42 + 11, '#ff0054');
     ctx.fillStyle = '#ff0054';
     ctx.beginPath(); ctx.arc(0, 0, r * 0.42, 0, Math.PI * 2); ctx.fill();
-  } else if (e.type === 'thief') {
-    ctx.fillStyle = flash ? '#ffffff' : '#3a2210';
-    ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.arc(0, 2, r * 0.85, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = `rgba(255, 209, 102, ${0.45 + Math.sin(time * 12) * 0.3})`;
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(0, 0, r * 1.22, 0, Math.PI * 2); ctx.stroke();
-    drawMandarin(ctx, 0, -r * 0.65, 9.5, time * 4, true);
   }
-
-  // Frozen / slowed ring
-  if (e.freezeTimer > 0) {
-    ctx.strokeStyle = '#74c0fc';
-    ctx.fillStyle = 'rgba(116, 192, 252, 0.32)';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.arc(0, 0, r + 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  } else if (e.slowTimer > 0) {
-    ctx.strokeStyle = 'rgba(255, 183, 3, 0.7)';
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(0, 0, r + 3, 0, Math.PI * 2); ctx.stroke();
-  }
-
-  ctx.restore();
 }
 
 function drawBossSprite(ctx, e, time, flash) {
