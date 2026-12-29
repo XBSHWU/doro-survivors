@@ -404,12 +404,13 @@ html, body {
 }
 
 .burst-btn.ready:hover {
-  transform: scale(1.04);
+  filter: brightness(1.12);
 }
 
 @keyframes burstPulse {
-  from { box-shadow: 0 0 14px rgba(255, 110, 180, 0.65); }
-  to { box-shadow: 0 0 28px rgba(255, 209, 102, 0.95); }
+  /* Scale only: animating a shadow repaints it every frame */
+  from { transform: scale(1); }
+  to { transform: scale(1.035); }
 }
 
 /* ==================== FULL BURST CUT-IN ==================== */
@@ -1343,12 +1344,109 @@ html, body {
   display: none;
 }
 
+/* Clears the screen while a boss makes its entrance */
+#hud {
+  transition: opacity 0.2s;
+}
+
+#hud.cinematic {
+  opacity: 0;
+}
+
+#hud.cinematic * {
+  pointer-events: none;
+}
+
+.settings-card {
+  width: min(440px, 94vw);
+  text-align: center;
+}
+
+.settings-list {
+  margin: 16px 0 20px;
+  text-align: left;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  font-size: 14px;
+  font-weight: 800;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+}
+
+.setting-row > span {
+  flex: 1;
+}
+
+.setting-slider {
+  width: 42%;
+  accent-color: var(--pink);
+  cursor: pointer;
+}
+
+.setting-val {
+  width: 44px;
+  text-align: right;
+  color: var(--gold);
+}
+
+.setting-switch {
+  appearance: none;
+  position: relative;
+  width: 46px;
+  height: 26px;
+  margin: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.setting-switch::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+
+.setting-switch:checked {
+  background: var(--pink-hot);
+}
+
+.setting-switch:checked::before {
+  transform: translateX(20px);
+}
+
+.setting-switch:focus-visible,
+.setting-slider:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 3px;
+}
+
 /* Phones: timer and buttons on the first row, inventory below */
 @media (max-width: 640px) {
   .hud-top {
     flex-wrap: wrap;
     padding: 8px 10px;
     gap: 6px;
+  }
+
+  /* Icon only, so the top bar stays on one line; still read out by screen readers */
+  .settings-btn span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
   .hud-center {

@@ -5,6 +5,9 @@
 class SoundEngine {
   constructor() {
     this.ctx = null;
+    this.sfxBus = null;
+    this.musicBus = null;
+    this.volume = { music: 1, sfx: 1 };
     this.muted = false;
     this.bgmRunning = false;
     this.bgmTimer = null;
@@ -12,6 +15,7 @@ class SoundEngine {
     this.intenseMode = false;
     this.lastHitSound = 0;
     this.lastXpSound = 0;
+    this.lastExplosion = 0;
     this.xpCombo = 0;
   }
 
@@ -21,11 +25,29 @@ class SoundEngine {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
+      this.sfxBus = this.ctx.createGain();
+      this.musicBus = this.ctx.createGain();
+      this.sfxBus.connect(this.ctx.destination);
+      this.musicBus.connect(this.ctx.destination);
+      this._applyVolume();
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
     return this.ctx;
+  }
+
+  /** Both from 0 to 1 */
+  setVolume(music, sfx) {
+    this.volume = { music, sfx };
+    this._applyVolume();
+  }
+
+  _applyVolume() {
+    if (!this.ctx) return;
+    // Squared, because hearing is not linear: half way should sound like half
+    this.musicBus.gain.value = this.volume.music ** 2;
+    this.sfxBus.gain.value = this.volume.sfx ** 2;
   }
 
   setMuted(m) {
@@ -40,7 +62,7 @@ class SoundEngine {
     return this.muted;
   }
 
-  playTone(freq, duration, type = 'triangle', volume = 0.12, endFreq = null, delay = 0) {
+  playTone(freq, duration, type = 'triangle', volume = 0.12, endFreq = null, delay = 0, bus = null) {
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime + delay;
@@ -55,12 +77,12 @@ class SoundEngine {
     gain.gain.linearRampToValueAtTime(volume, now + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(bus || this.sfxBus);
     osc.start(now);
     osc.stop(now + duration + 0.02);
   }
 
-  playNoise(duration = 0.12, volume = 0.09, filterFreq = 1200) {
+  playNoise(duration = 0.12, volume = 0.09, filterFreq = 1200, bus = null) {
     const ctx = this.ensureContext();
     if (!ctx) return;
     const sampleRate = ctx.sampleRate;
@@ -80,7 +102,7 @@ class SoundEngine {
     gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(bus || this.sfxBus);
     src.start();
   }
 
@@ -143,6 +165,19 @@ class SoundEngine {
     this.playNoise(0.45, 0.18, 420);
   }
 
+  playExplosion(big = false) {
+    const now = performance.now();
+    if (!big && now - this.lastExplosion < 70) return;
+    this.lastExplosion = now;
+    if (big) {
+      this.playTone(130, 0.7, 'sawtooth', 0.17, 28);
+      this.playNoise(0.6, 0.22, 300);
+    } else {
+      this.playTone(150 + Math.random() * 60, 0.16, 'triangle', 0.1, 50);
+      this.playNoise(0.14, 0.1, 700);
+    }
+  }
+
   playLevelUp() {
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((n, i) => {
@@ -201,17 +236,17 @@ class SoundEngine {
       // Bass pulse
       const bass = bassLine[Math.floor(step / 2) % bassLine.length];
       if (step % 2 === 0) {
-        this.playTone(bass, 0.12, 'triangle', 0.045, bass * 0.98);
+        this.playTone(bass, 0.12, 'triangle', 0.045, bass * 0.98, 0, this.musicBus);
       }
       // Lead arpeggio
       const lead = leadLine[step % leadLine.length];
       if (lead > 0) {
         const mult = this.intenseMode ? 1.122 : 1; // +2 semitones hype during burst/boss
-        this.playTone(lead * mult, 0.1, 'square', 0.022, lead * mult);
+        this.playTone(lead * mult, 0.1, 'square', 0.022, lead * mult, 0, this.musicBus);
       }
       // Hi-hat tick
       if (step % 2 === 1) {
-        this.playNoise(0.03, 0.015, 5000);
+        this.playNoise(0.03, 0.015, 5000, this.musicBus);
       }
 
       this.bgmTimer = setTimeout(tick, interval);

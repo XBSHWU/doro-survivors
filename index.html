@@ -99,6 +99,7 @@
           <div class="meta-pill">⏱ <span id="titleBestTime">00:00</span></div>
           <div class="meta-pill">💀 <span id="titleBestKills">0</span></div>
           <button id="btnLang" class="lang-btn">繁中 / EN</button>
+          <button id="btnSettingsTitle" class="lang-btn settings-btn">⚙ <span data-i18n="settingsTitle">設定</span></button>
         </div>
       </div>
 
@@ -236,7 +237,42 @@
       <div class="modal-actions vertical">
         <button id="btnResume" class="btn primary-btn" data-i18n="resume">繼續戰鬥</button>
         <button id="btnRestartPause" class="btn secondary-btn" data-i18n="restart">重新開始</button>
+        <button id="btnSettingsPause" class="btn ghost-btn" data-i18n="settingsTitle">設定</button>
         <button id="btnQuitTitle" class="btn ghost-btn" data-i18n="backToTitle">返回主選單</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SETTINGS MODAL ==================== -->
+  <div id="settingsModal" class="overlay hidden">
+    <div class="modal-card settings-card">
+      <h2 data-i18n="settingsTitle">設定</h2>
+      <div class="settings-list">
+        <label class="setting-row">
+          <span data-i18n="setMusic">音樂音量</span>
+          <input type="range" id="setMusic" class="setting-slider" min="0" max="100" step="5" />
+          <output id="setMusicVal" for="setMusic" class="setting-val">100%</output>
+        </label>
+        <label class="setting-row">
+          <span data-i18n="setSfx">音效音量</span>
+          <input type="range" id="setSfx" class="setting-slider" min="0" max="100" step="5" />
+          <output id="setSfxVal" for="setSfx" class="setting-val">100%</output>
+        </label>
+        <label class="setting-row">
+          <span data-i18n="setShake">畫面震動與運鏡</span>
+          <input type="checkbox" id="setShake" class="setting-switch" />
+        </label>
+        <label class="setting-row">
+          <span data-i18n="setFlash">畫面閃光</span>
+          <input type="checkbox" id="setFlash" class="setting-switch" />
+        </label>
+        <label class="setting-row">
+          <span data-i18n="setDamageNums">傷害數字</span>
+          <input type="checkbox" id="setDamageNums" class="setting-switch" />
+        </label>
+      </div>
+      <div class="modal-actions center">
+        <button id="btnSettingsClose" class="btn primary-btn" data-i18n="settingsClose">完成</button>
       </div>
     </div>
   </div>

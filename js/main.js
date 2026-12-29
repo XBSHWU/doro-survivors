@@ -109,6 +109,7 @@ const game = new DoroGame($('gameCanvas'), {
   onChestOpen: openChestModal,
   onFullBurst: showFullBurstCutIn,
   onBanner: showBanner,
+  onBossIntro: (on) => $('hud').classList.toggle('cinematic', on),
   onRunEvent: handleRunEvent,
   onGameOver: (summary) => openSummaryModal(summary, false),
   onVictory: (summary) => openSummaryModal(summary, true),
@@ -143,6 +144,7 @@ function updateCodexDot() {
 // ==================== I18N & TITLE SCREEN ====================
 function applyI18n() {
   document.documentElement.lang = lang === 'zh' ? 'zh-Hant' : 'en';
+  game.lang = lang;
   showAvatarMessage(null);
   document.querySelectorAll('[data-i18n]').forEach((el) => {
     const key = el.getAttribute('data-i18n');
@@ -325,6 +327,9 @@ function renderSlots(container, ownedMap, defs, maxSlots, isWeapon) {
       html += `<div class="inv-slot"></div>`;
     }
   }
+  // Called about 12 times a second; rebuild only when something changed
+  if (container.lastHtml === html) return;
+  container.lastHtml = html;
   container.innerHTML = html;
 }
 
@@ -606,6 +611,10 @@ function openSummaryModal(summary, isVictory) {
 }
 
 function togglePause() {
+  if (!$('settingsModal').classList.contains('hidden')) {
+    closeSettings(); // Esc leaves settings first
+    return;
+  }
   if (game.state === 'playing') {
     game.pause();
     $('pauseModal').classList.remove('hidden');
@@ -621,6 +630,49 @@ function toggleMute() {
   save.muted = muted;
   writeSaveData(save);
   if (!muted && game.state === 'playing') sound.startBgm();
+}
+
+// ==================== SETTINGS ====================
+const SETTING_SLIDERS = { setMusic: 'music', setSfx: 'sfx' };
+const SETTING_SWITCHES = { setShake: 'shake', setFlash: 'flash', setDamageNums: 'damageNums' };
+
+function applySettings() {
+  const s = save.settings;
+  sound.setVolume(s.music / 100, s.sfx / 100);
+  game.settings = { shake: s.shake, flash: s.flash, damageNums: s.damageNums };
+}
+
+function openSettings() {
+  for (const [id, key] of Object.entries(SETTING_SLIDERS)) {
+    $(id).value = save.settings[key];
+    $(`${id}Val`).textContent = `${save.settings[key]}%`;
+  }
+  for (const [id, key] of Object.entries(SETTING_SWITCHES)) $(id).checked = save.settings[key];
+  $('settingsModal').classList.remove('hidden');
+}
+
+function closeSettings() {
+  $('settingsModal').classList.add('hidden');
+}
+
+for (const [id, key] of Object.entries(SETTING_SLIDERS)) {
+  $(id).addEventListener('input', () => {
+    save.settings[key] = Number($(id).value);
+    $(`${id}Val`).textContent = `${save.settings[key]}%`;
+    if (sound.muted && save.settings[key] > 0) toggleMute(); // turning it up means wanting sound
+    applySettings();
+  });
+  $(id).addEventListener('change', () => {
+    writeSaveData(save);
+    if (key === 'sfx') sound.playLevelUp(); // let them hear the new level
+  });
+}
+for (const [id, key] of Object.entries(SETTING_SWITCHES)) {
+  $(id).addEventListener('change', () => {
+    save.settings[key] = $(id).checked;
+    applySettings();
+    writeSaveData(save);
+  });
 }
 
 function startNewRun() {
@@ -720,6 +772,13 @@ $('btnLang').addEventListener('click', () => {
 
 $('btnMute').addEventListener('click', toggleMute);
 $('btnPause').addEventListener('click', togglePause);
+$('btnSettingsTitle').addEventListener('click', openSettings);
+$('btnSettingsPause').addEventListener('click', openSettings);
+$('btnSettingsClose').addEventListener('click', closeSettings);
+window.addEventListener('keydown', (e) => {
+  // In a run, the game's own Esc handler does this
+  if (e.key === 'Escape' && game.state === 'idle') closeSettings();
+});
 $('btnBurst').addEventListener('click', () => game.tryTriggerFullBurst());
 $('btnResume').addEventListener('click', togglePause);
 // Leaving mid-run still keeps what was earned
@@ -747,6 +806,7 @@ if (save.muted) {
   sound.setMuted(true);
   $('btnMute').textContent = '🔇';
 }
+applySettings();
 loadCustomAvatarFromSave();
 applyI18n();
 startTitleAnimation();

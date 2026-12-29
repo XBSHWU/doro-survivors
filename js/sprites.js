@@ -2,6 +2,137 @@
 // DORO SURVIVORS 2.0 — Procedural Canvas Sprite & Map Renderer
 // ============================================================
 
+// ==================== SPRITE CACHE ====================
+// Shadows and gradients are slow, so draw them once and reuse the picture.
+const SPRITE_SCALE = 2; // matches the highest pixel ratio the game renders at
+const spriteCache = new Map();
+
+/** half: distance from the sprite's centre to its edge, in game units */
+function cachedSprite(key, half, paint) {
+  let canvas = spriteCache.get(key);
+  if (!canvas) {
+    canvas = document.createElement('canvas');
+    canvas.width = canvas.height = Math.ceil(half * 2 * SPRITE_SCALE);
+    const ctx = canvas.getContext('2d');
+    ctx.scale(SPRITE_SCALE, SPRITE_SCALE);
+    ctx.translate(half, half);
+    paint(ctx);
+    spriteCache.set(key, canvas);
+  }
+  return canvas;
+}
+
+/** Soft round glow; `hot` gives it a white centre */
+export function getGlowSprite(color, hot = false) {
+  return cachedSprite(`glow|${color}|${hot}`, 64, (ctx) => {
+    // Paint solid colour, then fade it out, so the edge does not turn grey
+    let fill = color;
+    if (hot) {
+      fill = ctx.createRadialGradient(0, 0, 0, 0, 0, 64);
+      fill.addColorStop(0, '#ffffff');
+      fill.addColorStop(0.45, color);
+    }
+    ctx.fillStyle = fill;
+    ctx.fillRect(-64, -64, 128, 128);
+    ctx.globalCompositeOperation = 'destination-in';
+    const fade = ctx.createRadialGradient(0, 0, 0, 0, 0, 64);
+    fade.addColorStop(0, 'rgba(0, 0, 0, 1)');
+    fade.addColorStop(0.35, 'rgba(0, 0, 0, 0.8)');
+    fade.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = fade;
+    ctx.fillRect(-64, -64, 128, 128);
+  });
+}
+
+function drawGlow(ctx, x, y, r, color) {
+  ctx.drawImage(getGlowSprite(color), x - r, y - r, r * 2, r * 2);
+}
+
+/** Still pictures of an enemy, for its death animation */
+export function getEnemySprite(e) {
+  const half = Math.ceil(e.radius * (e.isBoss ? 2.2 : 1.6) + 8);
+  const still = (hitFlash) => (ctx) => drawEnemy(ctx, {
+    type: e.type, x: 0, y: 0, radius: e.radius, isBoss: e.isBoss, hitFlash, noShadow: true,
+    seed: 0, vx: 1, vy: 0, freezeTimer: 0, slowTimer: 0, telegraphTimer: 0,
+  }, 0);
+  return {
+    half,
+    normal: cachedSprite(`${e.type}|normal`, half, still(0)),
+    white: cachedSprite(`${e.type}|white`, half, still(1)),
+  };
+}
+
+/** Juice and Eden-scorch puddles */
+export function drawPool(ctx, pool, alpha) {
+  const sprite = cachedSprite(pool.isEdenScorch ? 'pool|eden' : 'pool|juice', 128, (c) => {
+    const g = c.createRadialGradient(0, 0, 128 * 0.15, 0, 0, 128);
+    if (pool.isEdenScorch) {
+      g.addColorStop(0, 'rgba(56, 239, 219, 1)');
+      g.addColorStop(0.65, 'rgba(255, 110, 180, 0.7)');
+      g.addColorStop(1, 'rgba(255, 110, 180, 0)');
+    } else {
+      g.addColorStop(0, 'rgba(255, 209, 102, 1)');
+      g.addColorStop(0.65, 'rgba(255, 140, 0, 0.85)');
+      g.addColorStop(1, 'rgba(255, 140, 0, 0)');
+    }
+    c.fillStyle = g;
+    c.fillRect(-128, -128, 256, 256);
+  });
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(sprite, pool.x - pool.radius, pool.y - pool.radius, pool.radius * 2, pool.radius * 2);
+  ctx.globalAlpha = 1;
+}
+
+export function drawEnemyBullet(ctx, b) {
+  drawGlow(ctx, b.x, b.y, b.radius + 9, '#ff0a54');
+  ctx.fillStyle = '#ff0a54';
+  ctx.beginPath(); ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffd6e0';
+  ctx.beginPath(); ctx.arc(b.x, b.y, b.radius * 0.42, 0, Math.PI * 2); ctx.fill();
+}
+
+/** Turret laser, burst star and burst missile */
+export function drawBolt(ctx, pr) {
+  const isLaser = pr.kind === 'turretShot';
+  const color = isLaser ? (pr.evolved ? '#38efdb' : '#ff6eb4') : (pr.kind === 'burstStar' ? '#ff6eb4' : '#ffd166');
+  const sprite = cachedSprite(`bolt|${isLaser}|${color}`, 24, (c) => {
+    c.fillStyle = color;
+    c.shadowColor = color;
+    c.shadowBlur = (isLaser ? 8 : 10) * SPRITE_SCALE; // blur ignores the context scale
+    if (isLaser) {
+      c.fillRect(-10, -2.5, 20, 5);
+    } else {
+      c.beginPath(); c.moveTo(11, 0); c.lineTo(-5, -5.5); c.lineTo(-2, 0); c.lineTo(-5, 5.5); c.closePath();
+      c.fill();
+    }
+  });
+  ctx.save();
+  ctx.translate(pr.x, pr.y);
+  ctx.rotate(pr.rot);
+  ctx.drawImage(sprite, -24, -24, 48, 48);
+  ctx.restore();
+}
+
+const tilePatterns = new Map();
+const TILE = 96;
+
+function getTilePattern(ctx, palette) {
+  let pattern = tilePatterns.get(palette.bg);
+  if (!pattern) {
+    const c = document.createElement('canvas');
+    c.width = c.height = TILE * 2;
+    const cc = c.getContext('2d');
+    cc.fillStyle = palette.bg;
+    cc.fillRect(0, 0, TILE * 2, TILE * 2);
+    cc.fillStyle = palette.alt;
+    cc.fillRect(0, 0, TILE, TILE);
+    cc.fillRect(TILE, TILE, TILE, TILE);
+    pattern = ctx.createPattern(c, 'repeat');
+    tilePatterns.set(palette.bg, pattern);
+  }
+  return pattern;
+}
+
 /**
  * Draw any of the 3 tactical battlefields: 'eden' | 'ark' | 'snow'
  */
@@ -15,7 +146,7 @@ export function drawBattlefield(ctx, camX, camY, width, height, time, burstAlpha
   ctx.fillStyle = palette.bg;
   ctx.fillRect(0, 0, width, height);
 
-  const tile = 96;
+  const tile = TILE;
   const startX = Math.floor((camX - width / 2) / tile) * tile;
   const startY = Math.floor((camY - height / 2) / tile) * tile;
   const endX = camX + width / 2 + tile;
@@ -24,22 +155,23 @@ export function drawBattlefield(ctx, camX, camY, width, height, time, burstAlpha
   ctx.save();
   ctx.translate(width / 2 - camX, height / 2 - camY);
 
+  // Checkerboard and grid lines in two draws, however large the screen is
+  ctx.fillStyle = getTilePattern(ctx, palette);
+  ctx.fillRect(startX, startY, endX - startX, endY - startY);
+  ctx.strokeStyle = burstAlpha > 0.05
+    ? `rgba(255, 110, 180, ${0.14 + burstAlpha * 0.16})`
+    : (feverAlpha > 0.05 ? `rgba(255, 209, 102, ${0.14 + feverAlpha * 0.14})` : palette.line);
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let gx = startX; gx <= endX; gx += tile) { ctx.moveTo(gx, startY); ctx.lineTo(gx, endY); }
+  for (let gy = startY; gy <= endY; gy += tile) { ctx.moveTo(startX, gy); ctx.lineTo(endX, gy); }
+  ctx.stroke();
+
   for (let gx = startX; gx <= endX; gx += tile) {
     for (let gy = startY; gy <= endY; gy += tile) {
       const ix = Math.round(gx / tile);
       const iy = Math.round(gy / tile);
       const hash = Math.abs(Math.sin(ix * 12.9898 + iy * 78.233) * 43758.5453) % 1;
-
-      if ((ix + iy) % 2 === 0) {
-        ctx.fillStyle = palette.alt;
-        ctx.fillRect(gx, gy, tile, tile);
-      }
-
-      ctx.strokeStyle = burstAlpha > 0.05
-        ? `rgba(255, 110, 180, ${0.14 + burstAlpha * 0.16})`
-        : (feverAlpha > 0.05 ? `rgba(255, 209, 102, ${0.14 + feverAlpha * 0.14})` : palette.line);
-      ctx.lineWidth = 1;
-      ctx.strokeRect(gx + 0.5, gy + 0.5, tile - 1, tile - 1);
 
       if (mapId === 'eden') {
         if (hash > 0.91) {
@@ -201,7 +333,26 @@ export function drawMapProp(ctx, prop, time) {
 /**
  * Draw DORO — supports all 6 NIKKE variants + user custom uploaded image!
  */
+const MINI_FRAMES = 12;
+
 export function drawDoro(ctx, x, y, opts = {}) {
+  if (!opts.isMini) {
+    paintDoro(ctx, x, y, opts);
+    return;
+  }
+  // Helpers and turrets appear by the dozen: reuse a few walking frames
+  const scale = opts.scale || 1;
+  const phase = (((opts.walkPhase || 0) / (Math.PI * 2)) % 1 + 1) % 1;
+  const frame = opts.moving ? Math.floor(phase * MINI_FRAMES) : 0;
+  const half = Math.ceil(46 * scale);
+  const key = ['doro', opts.variant, scale, opts.facing, !!opts.crowned, !!opts.moving, frame].join('|');
+  const sprite = cachedSprite(key, half, (c) => paintDoro(c, 0, 0, {
+    ...opts, walkPhase: (frame / MINI_FRAMES) * Math.PI * 2, time: frame / MINI_FRAMES,
+  }));
+  ctx.drawImage(sprite, x - half, y - half, half * 2, half * 2);
+}
+
+function paintDoro(ctx, x, y, opts) {
   const {
     scale = 1,
     facing = 1,
@@ -634,12 +785,22 @@ function drawRibbonBow(ctx, x, y, fill, outline) {
 }
 
 export function drawMandarin(ctx, x, y, radius, angle = 0, evolved = false) {
+  const size = Math.max(1, Math.round(radius)); // whole sizes keep the cache small
+  const half = Math.ceil(size * 1.4) + (evolved ? 18 : 3);
+  const sprite = cachedSprite(`mandarin|${size}|${evolved}`, half, (c) => paintMandarin(c, size, evolved));
+  const r = half * (radius / size);
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
+  ctx.drawImage(sprite, -r, -r, r * 2, r * 2);
+  ctx.restore();
+}
+
+function paintMandarin(ctx, radius, evolved) {
+  ctx.save();
   if (evolved) {
     ctx.shadowColor = '#ffd166';
-    ctx.shadowBlur = 14;
+    ctx.shadowBlur = 14 * SPRITE_SCALE; // blur ignores the context scale
   }
   const grad = ctx.createRadialGradient(-radius * 0.3, -radius * 0.3, radius * 0.15, 0, 0, radius);
   if (evolved) {
@@ -802,10 +963,12 @@ export function drawEnemy(ctx, e, time) {
   ctx.save();
   ctx.translate(e.x, e.y);
 
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
-  ctx.beginPath();
-  ctx.ellipse(0, e.radius * 0.85, e.radius * 0.88, e.radius * 0.32, 0, 0, Math.PI * 2);
-  ctx.fill();
+  if (!e.noShadow) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+    ctx.beginPath();
+    ctx.ellipse(0, e.radius * 0.85, e.radius * 0.88, e.radius * 0.32, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   const wobble = Math.sin(time * 9 + e.seed) * 0.08;
   const flash = e.hitFlash > 0;
@@ -832,8 +995,8 @@ export function drawEnemy(ctx, e, time) {
       ctx.moveTo(s * r * 0.7, 4); ctx.lineTo(s * r * 1.2, 8 - Math.sin(time * 12 + e.seed) * 3);
       ctx.stroke();
     }
+    drawGlow(ctx, 0, 0, r * 0.36 + 9, '#ff1e56');
     ctx.fillStyle = '#ff1e56';
-    ctx.shadowColor = '#ff1e56'; ctx.shadowBlur = 8;
     ctx.beginPath(); ctx.arc(0, 0, r * 0.36, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#ffd6e0';
     ctx.beginPath(); ctx.arc(-2, -2, r * 0.14, 0, Math.PI * 2); ctx.fill();
@@ -877,7 +1040,8 @@ export function drawEnemy(ctx, e, time) {
     ctx.fillStyle = flash ? '#ffffff' : '#2b1433';
     ctx.strokeStyle = '#ff5c8a'; ctx.lineWidth = 2.4;
     drawPolygon(ctx, 0, 0, r * 0.95, 8, time * 0.8); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#ff0054'; ctx.shadowColor = '#ff0054'; ctx.shadowBlur = 10;
+    drawGlow(ctx, 0, 0, r * 0.42 + 11, '#ff0054');
+    ctx.fillStyle = '#ff0054';
     ctx.beginPath(); ctx.arc(0, 0, r * 0.42, 0, Math.PI * 2); ctx.fill();
   } else if (e.type === 'thief') {
     ctx.fillStyle = flash ? '#ffffff' : '#3a2210';

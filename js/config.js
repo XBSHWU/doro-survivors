@@ -44,6 +44,13 @@ export const I18N = {
     resume: '繼續戰鬥',
     restart: '重新開始',
     backToTitle: '返回主選單',
+    settingsTitle: '設定',
+    setMusic: '音樂音量',
+    setSfx: '音效音量',
+    setShake: '畫面震動與運鏡',
+    setFlash: '畫面閃光',
+    setDamageNums: '傷害數字',
+    settingsClose: '完成',
     gameOverTitle: 'Doro 倒下了...',
     gameOverSub: '橘子還沒吃完，下次一定行！',
     victoryTitle: '失樂園制霸！VICTORY',
@@ -70,6 +77,7 @@ export const I18N = {
     locked: '未達成',
     bossIncoming: '⚠ 警告：暴君級萊徹接近中 ⚠',
     trainIncoming: '🚂 警告：暴君級列車「亞爾特艾森」進站！！',
+    bossDefeated: '💥 暴君級萊徹擊破！',
     swarmIncoming: '⚠ 萊徹大軍包圍網來襲！',
     thiefIncoming: '🍊 偷橘子怪出現！快攔截牠！',
     feverIncoming: '🌟 黃金橘子狂潮！金幣雙倍＋全圖橘子雨！',
@@ -126,6 +134,13 @@ export const I18N = {
     resume: 'Resume',
     restart: 'Restart',
     backToTitle: 'Title Screen',
+    settingsTitle: 'Settings',
+    setMusic: 'Music volume',
+    setSfx: 'Sound volume',
+    setShake: 'Shake & camera moves',
+    setFlash: 'Screen flashes',
+    setDamageNums: 'Damage numbers',
+    settingsClose: 'Done',
     gameOverTitle: 'Doro Fainted...',
     gameOverSub: 'So many oranges left uneaten. Try again!',
     victoryTitle: 'PARADISE CLEARED! VICTORY',
@@ -152,6 +167,7 @@ export const I18N = {
     locked: 'Locked',
     bossIncoming: '⚠ WARNING: TYRANT-CLASS RAPTURE ⚠',
     trainIncoming: '🚂 WARNING: TYRANT TRAIN ALTEISEN INBOUND!!',
+    bossDefeated: '💥 TYRANT DESTROYED!',
     swarmIncoming: '⚠ RAPTURE SWARM ENCIRCLEMENT!',
     thiefIncoming: '🍊 ORANGE THIEF SPOTTED! CATCH IT!',
     feverIncoming: '🌟 GOLDEN MANDARIN FEVER! 2× COINS & RAIN!',
@@ -600,6 +616,12 @@ export const ENEMY_TYPES = {
   },
 };
 
+/** Start gentle for players whose device asks for less motion */
+function defaultSettings() {
+  const calm = !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  return { music: 100, sfx: 100, shake: !calm, flash: !calm, damageNums: true };
+}
+
 export function loadSaveData() {
   const defaults = {
     coins: 0,
@@ -607,6 +629,7 @@ export function loadSaveData() {
     bestKills: 0,
     lang: 'zh',
     muted: false,
+    settings: defaultSettings(),
     customAvatar: null,
     upgrades: { might: 0, maxHp: 0, speed: 0, xpGain: 0, rerolls: 0, revive: 0 },
     claimedAchievements: [],
@@ -627,6 +650,7 @@ export function loadSaveData() {
       return {
         ...defaults,
         ...p,
+        settings: { ...defaults.settings, ...(p.settings || {}) },
         upgrades: { ...defaults.upgrades, ...(p.upgrades || {}) },
         stats: {
           ...defaults.stats,

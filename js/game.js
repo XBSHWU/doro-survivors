@@ -13,13 +13,29 @@ import {
   drawMeteor,
   drawTurret,
   drawEnemy,
+  drawPool,
+  drawBolt,
+  drawEnemyBullet,
 } from './sprites.js';
+import { Effects, drawBossTitleCard } from './effects.js';
 
 const MAX_ENEMIES = 260;
 const MAX_GEMS = 280;
 const MAX_PICKUPS = 60; // chests are never removed
 const MAX_PARTICLES = 320;
 const MAX_DAMAGE_NUMS = 90;
+
+const BOSS_INTRO_TIME = 1.7; // seconds the battle waits while a boss arrives
+const BOSS_LANDING = 0.5;
+const BOSS_DEATH_TIME = 1.3;
+const VICTORY_DELAY = 1.9; // lets the final boss finish exploding
+const SLOW_MO_SPEED = 0.35;
+
+const HEAVY_TYPES = new Set(['shield', 'artillery', 'thief']);
+const CORPSE_STYLES = {
+  orange: 'fly', orbit: 'fly', katana: 'fly', burst: 'fly', bomb: 'fly',
+  beam: 'shatter', meteor: 'shatter',
+};
 
 export class DoroGame {
   constructor(canvas, callbacks = {}) {
@@ -31,6 +47,10 @@ export class DoroGame {
     this.rafId = null;
     this.lastFrameTime = 0;
     this.customImg = null;
+    this.lang = 'zh';
+    this.settings = { shake: true, flash: true, damageNums: true };
+    this.effects = new Effects();
+    this.needsRender = false;
 
     this.keys = new Set();
     this.pointer = { active: false, id: null, originX: 0, originY: 0, x: 0, y: 0, dx: 0, dy: 0 };
@@ -53,6 +73,7 @@ export class DoroGame {
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.canvas.width = Math.floor(this.width * this.dpr);
     this.canvas.height = Math.floor(this.height * this.dpr);
+    this.needsRender = true; // resizing wipes the canvas
   }
 
   _bindInputs() {
@@ -191,6 +212,18 @@ export class DoroGame {
     this.pickups = [];
     this.particles = [];
     this.damageNums = [];
+    this.effects.reset();
+
+    // Presentation: these pause or slow the battle, in real seconds
+    this.bossIntro = null;
+    this.introducedBosses = new Set();
+    this.dyingBosses = [];
+    this.victoryDelay = 0;
+    this.hitStop = 0;
+    this.nextCritStop = 0;
+    this.slowMo = 0;
+    this.zoomPunch = 0;
+    this.cb.onBossIntro?.(false);
 
     this.orbitAngle = 0;
     this.orbitActiveTimer = 0;
@@ -311,7 +344,7 @@ export class DoroGame {
 
   tryTriggerFullBurst() {
     const p = this.player;
-    if (!p || p.burstCharge < 100 || p.burstTimer > 0) return false;
+    if (!p || this.bossIntro || p.burstCharge < 100 || p.burstTimer > 0) return false;
     p.burstCharge = 0;
     p.burstTimer = 8.0;
     p.invuln = Math.max(p.invuln, 1.8);
@@ -361,11 +394,55 @@ export class DoroGame {
     const dt = Math.min(0.05, (now - this.lastFrameTime) / 1000);
     this.lastFrameTime = now;
 
-    if (this.state === 'playing') {
-      this._update(dt);
-    }
-    if (this.state !== 'idle') {
+    // Nothing moves behind a dialog, so there is nothing new to draw
+    const active = this.state === 'playing';
+    if (active) this._advance(dt);
+    if (this.state !== 'idle' && (active || this.needsRender)) {
+      this.needsRender = false;
       this._render();
+    }
+  }
+
+  /** Runs the battle at normal speed, slowed, or paused for a boss entrance */
+  _advance(dt) {
+    if (this.bossIntro) {
+      this._updateBossIntro(dt);
+      return;
+    }
+    this.zoomPunch = Math.max(0, this.zoomPunch - dt * 1.1);
+    if (this.hitStop > 0) {
+      this.hitStop -= dt;
+      return;
+    }
+    if (this.slowMo > 0) {
+      this.slowMo -= dt;
+      const recover = Math.max(0, Math.min(1, 1 - this.slowMo / 0.3)); // ease back to full speed
+      dt *= SLOW_MO_SPEED + (1 - SLOW_MO_SPEED) * recover;
+    }
+    this._update(dt);
+  }
+
+  _freezeFrame(seconds) {
+    this.hitStop = Math.max(this.hitStop, seconds);
+  }
+
+  _updateBossIntro(dt) {
+    const intro = this.bossIntro;
+    const { boss } = intro;
+    const wasFalling = intro.t < BOSS_LANDING;
+    intro.t += dt;
+    if (wasFalling && intro.t >= BOSS_LANDING) {
+      this.shake = 16;
+      sound.playExplosion(true);
+      this.effects.ring(boss.x, boss.y + boss.radius * 0.6, boss.radius * 4.2, '#ff1744', 0.6, 12);
+      this.effects.blast(boss.x, boss.y + boss.radius * 0.6, boss.radius * 2.4, '#ff4d94', 0.4);
+    }
+    this.shake = Math.max(0, this.shake - dt * 28);
+    this.effects.update(dt);
+    if (intro.t >= BOSS_INTRO_TIME) {
+      this.bossIntro = null;
+      this.player.invuln = Math.max(this.player.invuln, 0.6); // time to find the controls again
+      this.cb.onBossIntro?.(false);
     }
   }
 
@@ -480,6 +557,13 @@ export class DoroGame {
     this._updatePickups(dt);
     this._updateParticles(dt);
     this._updateDamageNums(dt);
+    this.effects.update(dt);
+    this._updateDyingBosses(dt);
+
+    if (this.victoryDelay > 0 && this.state === 'playing') {
+      this.victoryDelay -= dt;
+      if (this.victoryDelay <= 0) this._declareVictory();
+    }
 
     this.hudTimer -= dt;
     if (this.hudTimer <= 0) {
@@ -493,6 +577,7 @@ export class DoroGame {
   // Level-ups and chests wait here so they never overwrite each other or a finished run
   _openNextDialog() {
     const p = this.player;
+    if (this.dyingBosses.length > 0 || this.victoryDelay > 0) return; // do not cover the explosion
     while (this.state === 'playing' && this.pendingLevelUps > 0) {
       this.pendingLevelUps -= 1;
       const choices = this._generateUpgradeChoices(3);
@@ -529,10 +614,7 @@ export class DoroGame {
     }
     if (t >= 135 && !this.eventsTriggered.has('boss_train')) {
       this.eventsTriggered.add('boss_train');
-      sound.playBossWarning();
-      sound.intenseMode = true;
-      this.cb.onBanner?.('trainIncoming', 'danger');
-      this._spawnEnemy('alteisen', 540);
+      this._spawnBoss('alteisen');
     }
     if (t >= 165 && !this.eventsTriggered.has('swarm1')) {
       this.eventsTriggered.add('swarm1');
@@ -615,8 +697,69 @@ export class DoroGame {
   _spawnBoss(type) {
     sound.playBossWarning();
     sound.intenseMode = true;
-    this.cb.onBanner?.(type === 'alteisen' ? 'trainIncoming' : 'bossIncoming', 'danger');
     this._spawnEnemy(type, 520);
+    if (this.introducedBosses.has(type)) {
+      this.cb.onBanner?.(type === 'alteisen' ? 'trainIncoming' : 'bossIncoming', 'danger');
+      return;
+    }
+    // The full entrance plays once per boss each run
+    this.introducedBosses.add(type);
+    this.bossIntro = { boss: this.enemies[this.enemies.length - 1], t: 0 };
+    this.cb.onBossIntro?.(true);
+  }
+
+  /** The boss bursts in a chain, then leaves its loot */
+  _updateDyingBosses(dt) {
+    for (let i = this.dyingBosses.length - 1; i >= 0; i--) {
+      const d = this.dyingBosses[i];
+      const { e } = d;
+      d.t += dt;
+      if (d.t < BOSS_DEATH_TIME) {
+        d.nextBlast -= dt;
+        if (d.nextBlast <= 0) {
+          d.nextBlast = 0.17 - 0.1 * (d.t / BOSS_DEATH_TIME);
+          const a = Math.random() * Math.PI * 2;
+          const r = Math.random() * e.radius;
+          this.effects.blast(e.x + Math.cos(a) * r, e.y + Math.sin(a) * r, e.radius * (0.6 + Math.random() * 0.5), Math.random() < 0.5 ? '#ff9f1c' : '#ff4d94', 0.32);
+          this.shake = Math.max(this.shake, 6);
+          sound.playExplosion(false);
+        }
+        continue;
+      }
+
+      this.dyingBosses.splice(i, 1);
+      this.effects.addCorpse(e, 'shatter', 0, 4);
+      this.effects.blast(e.x, e.y, e.radius * 4, '#ffd166', 0.5);
+      this.effects.ring(e.x, e.y, e.radius * 6, '#ffd166', 0.7, 14);
+      this.effects.ring(e.x, e.y, e.radius * 4, '#ff4d94', 0.55, 9);
+      this._burstParticles(e.x, e.y, 40, 160, 6, 0.8, ['#ff4d94', '#ff9f1c', '#ffd166']);
+      this.shake = 18;
+      this.screenFlash = 0.8;
+      this.screenFlashColor = '#ffd166';
+      sound.playExplosion(true);
+
+      this.pickups.push({ kind: 'chest', x: e.x, y: e.y, bob: 0 });
+      for (let g = 0; g < 8; g++) {
+        const a = (g / 8) * Math.PI * 2;
+        this._spawnGem(e.x + Math.cos(a) * 32, e.y + Math.sin(a) * 32, Math.round(e.xp / 8));
+      }
+    }
+  }
+
+  _declareVictory() {
+    this.victoryDelay = 0;
+    this.state = 'victory';
+    sound.playEvolve();
+    sound.stopBgm();
+    this.cb.onVictory?.(this.getRunSummary());
+  }
+
+  _burstParticles(x, y, count, speed, size, life, colors) {
+    for (let k = 0; k < count; k++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = speed + Math.random() * 110;
+      this._spawnParticle(x, y, Math.cos(a) * spd, Math.sin(a) * spd, colors[k % colors.length], size, life);
+    }
   }
 
   _offscreenDist() {
@@ -1381,7 +1524,13 @@ export class DoroGame {
 
     sound.playHit(isCrit);
 
-    if (this.damageNums.length < MAX_DAMAGE_NUMS) {
+    // Rapid weapons crit constantly, so only big targets pause, and not too often
+    if (isCrit && (e.isBoss || HEAVY_TYPES.has(e.type)) && this.time >= this.nextCritStop) {
+      this.nextCritStop = this.time + 0.6;
+      this._freezeFrame(0.035);
+    }
+
+    if (this.settings.damageNums && this.damageNums.length < MAX_DAMAGE_NUMS) {
       this.damageNums.push({
         x: e.x + (Math.random() - 0.5) * 14,
         y: e.y - e.radius * 0.7,
@@ -1389,14 +1538,22 @@ export class DoroGame {
         text: isCrit ? `${dmg}!` : `${dmg}`,
         color: isCrit ? '#ffd166' : '#ffffff',
         scale: isCrit ? 1.25 : 0.95,
+        isCrit,
         life: 0.65,
       });
     }
 
-    if (e.hp <= 0) this._killEnemy(e);
+    if (e.hp <= 0) this._killEnemy(e, { weaponId, isCrit, angle: knockback > 0 ? angle : null });
   }
 
-  _killEnemy(e) {
+  _addCorpse(e, { weaponId = 'bomb', isCrit = false, angle = null } = {}) {
+    if (Math.abs(e.x - this.camX) > this.width * 0.6 || Math.abs(e.y - this.camY) > this.height * 0.6) return;
+    let style = CORPSE_STYLES[weaponId] || 'squash';
+    if (e.type === 'shield' || e.type === 'artillery' || (isCrit && style === 'squash')) style = 'shatter';
+    this.effects.addCorpse(e, style, angle ?? Math.atan2(e.y - this.player.y, e.x - this.player.x));
+  }
+
+  _killEnemy(e, hit) {
     const idx = this.enemies.indexOf(e);
     if (idx !== -1) this.enemies.splice(idx, 1);
 
@@ -1409,35 +1566,35 @@ export class DoroGame {
       this.player.burstCharge = Math.min(100, this.player.burstCharge + gain);
     }
 
-    const sparkCount = e.isBoss ? 35 : 6;
-    for (let k = 0; k < sparkCount; k++) {
-      const a = Math.random() * Math.PI * 2;
-      const spd = (e.isBoss ? 140 : 60) + Math.random() * 110;
-      this._spawnParticle(e.x, e.y, Math.cos(a) * spd, Math.sin(a) * spd, e.isThief ? '#ffd166' : (k % 2 === 0 ? '#ff4d94' : '#ff9f1c'), e.isBoss ? 6 : 3.5, e.isBoss ? 0.75 : 0.35);
+    if (!e.isBoss) {
+      this._burstParticles(e.x, e.y, 6, 60, 3.5, 0.35, e.isThief ? ['#ffd166'] : ['#ff4d94', '#ff9f1c']);
+      this._addCorpse(e, hit);
     }
 
     if (e.isBoss) {
       this.coinsEarned += (e.isFinalBoss ? 120 : (e.type === 'alteisen' ? 75 : 45)) * coinMult;
+      this.dyingBosses.push({ e, t: 0, nextBlast: 0 });
       this.shake = 14;
-      this.pickups.push({ kind: 'chest', x: e.x, y: e.y, bob: 0 });
-      for (let g = 0; g < 8; g++) {
-        const a = (g / 8) * Math.PI * 2;
-        this._spawnGem(e.x + Math.cos(a) * 32, e.y + Math.sin(a) * 32, Math.round(e.xp / 8));
-      }
+      this.zoomPunch = 1;
+      this.slowMo = Math.max(this.slowMo, 0.9);
+      this._freezeFrame(0.12);
+      sound.playExplosion(true);
+      this.cb.onBanner?.('bossDefeated', 'gold');
       this.cb.onRunEvent?.('bossKilled', e.type);
 
       if (!this.enemies.some((o) => o.isBoss) && this.player.burstTimer <= 0) {
         sound.intenseMode = false;
       }
       if (e.isFinalBoss && !this.victoryTriggered && this.state === 'playing') {
+        // The run is won here; the result screen waits for the explosion
         this.victoryTriggered = true;
-        this.state = 'victory';
-        sound.playEvolve();
-        sound.stopBgm();
-        this.cb.onVictory?.(this.getRunSummary());
+        this.victoryDelay = VICTORY_DELAY;
+        this.enemyBullets = [];
+        this.player.invuln = VICTORY_DELAY + 0.5;
       }
     } else if (e.isThief) {
       this.coinsEarned += 15 * coinMult;
+      this._freezeFrame(0.05);
       this._spawnGem(e.x, e.y, e.xp);
       const roll = Math.random();
       if (roll < 0.45) this.pickups.push({ kind: 'heal', x: e.x + 12, y: e.y, bob: 0 });
@@ -1781,6 +1938,7 @@ export class DoroGame {
       p.weapons[choice.id].evolved = true;
       p.weapons[choice.id].cd = 0;
       sound.playEvolve();
+      this._celebrateEvolution();
       this.cb.onBanner?.('evolvedBanner', 'gold');
       this.cb.onRunEvent?.('evolution');
     } else if (choice.kind === 'weapon') {
@@ -1797,6 +1955,19 @@ export class DoroGame {
     this.resume();
   }
 
+  /** Plays out once the dialog closes */
+  _celebrateEvolution() {
+    const p = this.player;
+    this.slowMo = Math.max(this.slowMo, 0.8);
+    this.zoomPunch = 1;
+    this.screenFlash = 0.7;
+    this.screenFlashColor = '#ffd166';
+    this.effects.blast(p.x, p.y, 150, '#ffd166', 0.5);
+    this.effects.ring(p.x, p.y, 260, '#ffd166', 0.6, 12);
+    this.effects.ring(p.x, p.y, 170, '#ff6eb4', 0.45, 8);
+    this._burstParticles(p.x, p.y, 28, 130, 5, 0.7, ['#ffd166', '#fff3b0', '#ff6eb4']);
+  }
+
   _openChest() {
     this.state = 'modal';
     const rewards = [];
@@ -1808,6 +1979,7 @@ export class DoroGame {
       this.player.weapons[wid].cd = 0;
       rewards.push({ kind: 'evolve', id: wid });
       sound.playEvolve();
+      this._celebrateEvolution();
       this.cb.onRunEvent?.('evolution');
     } else {
       sound.playChest();
@@ -1877,10 +2049,17 @@ export class DoroGame {
     ctx.save();
     ctx.scale(this.dpr, this.dpr);
 
-    const shakeX = this.shake > 0 ? (Math.random() - 0.5) * this.shake : 0;
-    const shakeY = this.shake > 0 ? (Math.random() - 0.5) * this.shake : 0;
-    const camX = this.camX + shakeX;
-    const camY = this.camY + shakeY;
+    const shake = this.settings.shake ? this.shake : 0;
+    const view = this._cameraView();
+    const camX = view.x + (Math.random() - 0.5) * shake;
+    const camY = view.y + (Math.random() - 0.5) * shake;
+
+    ctx.save();
+    if (view.zoom !== 1) {
+      ctx.translate(this.width / 2, this.height / 2);
+      ctx.scale(view.zoom, view.zoom);
+      ctx.translate(-this.width / 2, -this.height / 2);
+    }
 
     const burstAlpha = p.burstTimer > 0 ? Math.min(1, p.burstTimer) : 0;
     const feverAlpha = this.feverTimer > 0 ? Math.min(1, this.feverTimer / 2) : 0;
@@ -1894,18 +2073,7 @@ export class DoroGame {
       const pool = this.pools[i];
       // Pools overlap a lot; keep them see-through so enemies stay readable
       const alpha = Math.min(1, pool.duration / 0.8) * (pool.evolved ? 0.3 : 0.45);
-      const g = ctx.createRadialGradient(pool.x, pool.y, pool.radius * 0.15, pool.x, pool.y, pool.radius);
-      if (pool.isEdenScorch) {
-        g.addColorStop(0, `rgba(56, 239, 219, ${alpha})`);
-        g.addColorStop(0.65, `rgba(255, 110, 180, ${alpha * 0.7})`);
-        g.addColorStop(1, 'rgba(255, 110, 180, 0)');
-      } else {
-        g.addColorStop(0, `rgba(255, 209, 102, ${alpha})`);
-        g.addColorStop(0.65, `rgba(255, 140, 0, ${alpha * 0.85})`);
-        g.addColorStop(1, 'rgba(255, 140, 0, 0)');
-      }
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(pool.x, pool.y, pool.radius, 0, Math.PI * 2); ctx.fill();
+      drawPool(ctx, pool, alpha);
     }
 
     // 2. Interactive Map Props
@@ -1937,7 +2105,6 @@ export class DoroGame {
       ctx.save();
       ctx.translate(pk.x, pk.y + by);
       if (pk.kind === 'heal') {
-        ctx.shadowColor = '#ff9f1c'; ctx.shadowBlur = 14;
         drawMandarin(ctx, 0, 0, 12, 0, true);
       } else if (pk.kind === 'chest') {
         const pulse = 1 + Math.sin(this.time * 7) * 0.12;
@@ -1962,10 +2129,13 @@ export class DoroGame {
     for (const tr of this.turrets) drawTurret(ctx, tr, this.time);
 
     // 6. Enemies
+    this.effects.drawCorpses(ctx);
     for (const e of this.enemies) {
+      if (this.bossIntro?.boss === e) continue; // drawn last, on its way down
       if (!e.isBoss && (Math.abs(e.x - camX) > this.width * 0.62 || Math.abs(e.y - camY) > this.height * 0.62)) continue;
       drawEnemy(ctx, e, this.time);
     }
+    this._renderDyingBosses(ctx);
 
     // 7. Novas & Katana Slashes
     for (const n of this.novas) {
@@ -2019,23 +2189,8 @@ export class DoroGame {
         drawMandarin(ctx, pr.x, pr.y, pr.radius, pr.rot, pr.evolved);
       } else if (pr.kind === 'minidoro') {
         drawDoro(ctx, pr.x, pr.y, { scale: pr.evolved ? 0.65 : 0.54, facing: pr.vx >= 0 ? 1 : -1, moving: true, walkPhase: this.time * 18, variant: 'classic', time: this.time, isMini: true, crowned: pr.evolved });
-      } else if (pr.kind === 'turretShot') {
-        ctx.save();
-        ctx.translate(pr.x, pr.y);
-        ctx.rotate(pr.rot);
-        ctx.fillStyle = pr.evolved ? '#38efdb' : '#ff6eb4';
-        ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 8;
-        ctx.fillRect(-10, -2.5, 20, 5);
-        ctx.restore();
       } else {
-        ctx.save();
-        ctx.translate(pr.x, pr.y);
-        ctx.rotate(pr.rot);
-        ctx.fillStyle = pr.kind === 'burstStar' ? '#ff6eb4' : '#ffd166';
-        ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 10;
-        ctx.beginPath(); ctx.moveTo(11, 0); ctx.lineTo(-5, -5.5); ctx.lineTo(-2, 0); ctx.lineTo(-5, 5.5); ctx.closePath();
-        ctx.fill();
-        ctx.restore();
+        drawBolt(ctx, pr);
       }
     }
 
@@ -2063,15 +2218,10 @@ export class DoroGame {
     for (const m of this.meteors) drawMeteor(ctx, m);
 
     // 12. Enemy Bullets
-    for (const b of this.enemyBullets) {
-      ctx.fillStyle = '#ff0a54'; ctx.shadowColor = '#ff0a54'; ctx.shadowBlur = 8;
-      ctx.beginPath(); ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#ffd6e0';
-      ctx.beginPath(); ctx.arc(b.x, b.y, b.radius * 0.42, 0, Math.PI * 2); ctx.fill();
-      ctx.shadowBlur = 0;
-    }
+    for (const b of this.enemyBullets) drawEnemyBullet(ctx, b);
 
-    // 13. Particles & Damage Numbers
+    // 13. Effects, Particles & Damage Numbers
+    this.effects.drawFx(ctx);
     for (const pt of this.particles) {
       ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
       ctx.fillStyle = pt.color;
@@ -2082,7 +2232,9 @@ export class DoroGame {
     ctx.textAlign = 'center';
     for (const d of this.damageNums) {
       ctx.globalAlpha = Math.min(1, d.life * 2);
-      ctx.font = `900 ${Math.round(14 * d.scale)}px "Inter", "Noto Sans TC", sans-serif`;
+      // Crits pop in large, then settle
+      const pop = d.isCrit ? 1 + Math.max(0, (d.life - 0.5) / 0.15) * 0.7 : 1;
+      ctx.font = `900 ${Math.round(14 * d.scale * pop)}px "Inter", "Noto Sans TC", sans-serif`;
       ctx.strokeStyle = 'rgba(15, 5, 25, 0.85)'; ctx.lineWidth = 3;
       ctx.strokeText(d.text, d.x, d.y);
       ctx.fillStyle = d.color;
@@ -2090,9 +2242,17 @@ export class DoroGame {
     }
     ctx.globalAlpha = 1;
 
-    ctx.restore(); // end world
+    if (this.bossIntro) this._renderArrivingBoss(ctx);
 
-    this._renderOffscreenPointers(ctx, camX, camY);
+    ctx.restore(); // end world
+    ctx.restore(); // end zoom
+
+    if (this.bossIntro) {
+      const name = this.bossIntro.boss.bossName;
+      drawBossTitleCard(ctx, this.width, this.height, name[this.lang] || name.zh, this.bossIntro.t / BOSS_INTRO_TIME);
+    } else {
+      this._renderOffscreenPointers(ctx, camX, camY);
+    }
 
     if (this.pointer.active) {
       ctx.save();
@@ -2103,7 +2263,7 @@ export class DoroGame {
       ctx.restore();
     }
 
-    if (this.screenFlash > 0.01) {
+    if (this.settings.flash && this.screenFlash > 0.01) {
       ctx.fillStyle = this.screenFlashColor;
       ctx.globalAlpha = this.screenFlash * 0.35;
       ctx.fillRect(0, 0, this.width, this.height);
@@ -2111,6 +2271,45 @@ export class DoroGame {
     }
 
     ctx.restore();
+  }
+
+  /** Follows the player; swings to a boss as it arrives */
+  _cameraView() {
+    const view = { x: this.camX, y: this.camY, zoom: 1 };
+    if (!this.settings.shake) return view;
+    if (this.bossIntro) {
+      const { boss, t } = this.bossIntro;
+      const k = Math.max(0, Math.min(1, t / 0.4, (BOSS_INTRO_TIME - t) / 0.35));
+      const w = k * k * (3 - 2 * k);
+      view.x += (boss.x - view.x) * w;
+      view.y += (boss.y - view.y) * w;
+      view.zoom += 0.4 * w;
+    } else {
+      view.zoom += 0.1 * this.zoomPunch * this.zoomPunch;
+    }
+    return view;
+  }
+
+  _renderArrivingBoss(ctx) {
+    const { boss, t } = this.bossIntro;
+    const left = Math.max(0, 1 - t / BOSS_LANDING);
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, t / 0.2);
+    ctx.translate(0, -(left * left) * 460);
+    drawEnemy(ctx, boss, this.time + t);
+    ctx.restore();
+  }
+
+  _renderDyingBosses(ctx) {
+    for (const { e, t } of this.dyingBosses) {
+      const k = t / BOSS_DEATH_TIME;
+      const jitter = 3 + k * 8;
+      ctx.save();
+      ctx.translate((Math.random() - 0.5) * jitter, (Math.random() - 0.5) * jitter);
+      e.hitFlash = this.settings.flash && Math.floor(t * 16) % 2 === 0 ? 1 : 0;
+      drawEnemy(ctx, e, this.time);
+      ctx.restore();
+    }
   }
 
   _renderOffscreenPointers(ctx, camX, camY) {
