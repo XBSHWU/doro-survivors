@@ -27,6 +27,7 @@ let cutinTimeout = null;
 let activeUpgradeChoices = [];
 let customAvatarImg = null;
 let committed = { coins: 0, kills: 0 }; // already banked from the current run
+let unlockedBeforeRun = new Set();
 
 const $ = (id) => document.getElementById(id);
 
@@ -39,6 +40,94 @@ function fmtTime(sec) {
   const mm = String(Math.floor(s / 60)).padStart(2, '0');
   const ss = String(s % 60).padStart(2, '0');
   return `${mm}:${ss}`;
+}
+
+// ==================== DIALOGS & KEYBOARD FOCUS ====================
+const openDialogs = []; // bottom to top: { id, returnTo }
+const armTimers = {};
+
+/** Only the top dialog can be reached, by mouse, keyboard or screen reader */
+function refreshReachable() {
+  const top = openDialogs[openDialogs.length - 1];
+  for (const id of ['gameCanvas', 'hud', 'titleScreen']) $(id).inert = !!top;
+  for (const d of openDialogs) $(d.id).inert = d !== top;
+}
+
+/** Swallow the second half of a double click meant for whatever was here before */
+function ignoreStrayClicks(id) {
+  $(id).classList.add('arming');
+  clearTimeout(armTimers[id]);
+  armTimers[id] = setTimeout(() => $(id).classList.remove('arming'), 350);
+}
+
+function showDialog(id) {
+  ignoreStrayClicks(id);
+  if (openDialogs.some((d) => d.id === id)) return;
+  openDialogs.push({ id, returnTo: document.activeElement });
+  $(id).classList.remove('hidden');
+  refreshReachable();
+  // Focus the card, not a button: Space may still be held from a burst
+  $(id).querySelector('.modal-card').focus({ preventScroll: true });
+}
+
+function hideDialog(id) {
+  const i = openDialogs.findIndex((d) => d.id === id);
+  if (i === -1) return;
+  const [{ returnTo }] = openDialogs.splice(i, 1);
+  $(id).classList.add('hidden');
+  refreshReachable();
+  // Back in battle, keep focus off the buttons so Space only ever means burst
+  if (openDialogs.length === 0 && $('titleScreen').classList.contains('hidden')) $('gameCanvas').focus({ preventScroll: true });
+  else returnTo?.focus?.({ preventScroll: true });
+}
+
+function hideAllDialogs() {
+  while (openDialogs.length) hideDialog(openDialogs[openDialogs.length - 1].id);
+}
+
+window.addEventListener('keydown', (e) => {
+  const top = openDialogs[openDialogs.length - 1];
+  if (!top) return;
+  const card = $(top.id).querySelector('.modal-card');
+  if (e.key === ' ' && document.activeElement === card) {
+    e.preventDefault(); // a held burst key would scroll the dialog
+  } else if (e.key === 'Tab') {
+    const items = [...card.querySelectorAll('button, input, [tabindex="0"]')].filter((el) => !el.disabled && el.offsetParent);
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    const at = document.activeElement;
+    if (e.shiftKey ? (at === first || at === card) : at === last) {
+      e.preventDefault();
+      (e.shiftKey ? last : first).focus();
+    }
+  }
+});
+
+// Firefox clicks a focused button when Space is released
+window.addEventListener('keyup', (e) => {
+  if (e.key === ' ' && game.state === 'playing') e.preventDefault();
+});
+
+/** Make a card act as one radio button in its group: arrows move, Space or Enter picks */
+function setupRadioCard(card, selected, select) {
+  card.setAttribute('role', 'radio');
+  card.setAttribute('aria-checked', String(selected));
+  card.tabIndex = selected ? 0 : -1;
+  const grid = $(card.classList.contains('map-card') ? 'mapGrid' : 'charGrid');
+  const pick = (index) => {
+    if (index !== null) grid.children[index].click();
+    else select();
+    grid.querySelector('[aria-checked="true"]')?.focus(); // the cards were rebuilt
+  };
+  card.addEventListener('click', select);
+  card.addEventListener('keydown', (e) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step && e.key !== ' ' && e.key !== 'Enter') return;
+    e.preventDefault();
+    const n = grid.children.length;
+    pick(step ? ([...grid.children].indexOf(card) + step + n) % n : null);
+  });
 }
 
 // ==================== CUSTOM AVATAR LOADER ====================
@@ -150,6 +239,11 @@ function applyI18n() {
     const key = el.getAttribute('data-i18n');
     el.textContent = t(key);
   });
+  document.querySelectorAll('[data-i18n-label]').forEach((el) => {
+    const label = t(el.getAttribute('data-i18n-label'));
+    el.setAttribute('aria-label', label);
+    if (el.tagName === 'BUTTON') el.title = label;
+  });
   renderMapCards();
   renderCharacterCards();
   renderShop();
@@ -174,7 +268,7 @@ function renderMapCards() {
       <div class="map-title">${m.icon} ${m.name[lang]}</div>
       <div class="map-mech">${m.mechanic[lang]}</div>
     `;
-    card.addEventListener('click', () => {
+    setupRadioCard(card, m.id === selectedMapId, () => {
       selectedMapId = m.id;
       sound.playXp();
       renderMapCards();
@@ -196,6 +290,7 @@ function renderCharacterCards() {
     preview.className = 'char-preview';
     preview.width = 128;
     preview.height = 128;
+    preview.setAttribute('aria-hidden', 'true');
 
     const info = document.createElement('div');
     info.className = 'char-info';
@@ -207,7 +302,7 @@ function renderCharacterCards() {
 
     card.appendChild(preview);
     card.appendChild(info);
-    card.addEventListener('click', () => {
+    setupRadioCard(card, c.id === selectedCharId, () => {
       selectedCharId = c.id;
       sound.playXp();
       renderCharacterCards();
@@ -253,7 +348,17 @@ function startTitleAnimation() {
 }
 
 // ==================== HUD UPDATES ====================
+function setMeter(id, value, max) {
+  const el = $(id);
+  el.setAttribute('aria-valuemin', 0);
+  el.setAttribute('aria-valuemax', max);
+  el.setAttribute('aria-valuenow', Math.floor(value));
+  el.setAttribute('aria-valuetext', `${Math.floor(value)} / ${max}`);
+}
+
 function updateHud(data) {
+  setMeter('xpBar', data.xp, data.xpToNext);
+  setMeter('hpBar', data.hp, data.maxHp);
   const xpPct = Math.min(100, (data.xp / Math.max(1, data.xpToNext)) * 100);
   $('xpFill').style.width = `${xpPct}%`;
   $('hudLevel').textContent = `${t('level')} ${data.level}`;
@@ -322,7 +427,7 @@ function renderSlots(container, ownedMap, defs, maxSlots, isWeapon) {
       const icon = evolved ? def.evolvedIcon : def.icon;
       const badge = evolved ? '★' : `L${lv}`;
       const title = evolved ? def.evolvedName[lang] : def.name[lang];
-      html += `<div class="inv-slot filled${evolved ? ' evolved' : ''}" title="${title}">${icon}<span class="slot-lv">${badge}</span></div>`;
+      html += `<div class="inv-slot filled${evolved ? ' evolved' : ''}" title="${title}" role="img" aria-label="${title} ${badge}">${icon}<span class="slot-lv">${badge}</span></div>`;
     } else {
       html += `<div class="inv-slot"></div>`;
     }
@@ -405,14 +510,18 @@ function openLevelUpModal(choices, rerollsLeft = 0) {
     grid.appendChild(btn);
   });
 
-  $('levelUpModal').classList.remove('hidden');
+  showDialog('levelUpModal');
+  // Rerolling with the last reroll disables the button that had focus
+  if ($('btnReroll').disabled && document.activeElement !== $('btnSkipHeal')) {
+    $('levelUpModal').querySelector('.modal-card').focus({ preventScroll: true });
+  }
 }
 
 function selectUpgrade(idx) {
   const ch = activeUpgradeChoices[idx];
   if (!ch) return;
   activeUpgradeChoices = [];
-  $('levelUpModal').classList.add('hidden');
+  hideDialog('levelUpModal');
   game.applyChoice(ch);
 }
 
@@ -451,7 +560,7 @@ function openChestModal({ rewards, bonusCoins }) {
   coinRow.className = 'chest-item';
   coinRow.innerHTML = `<div class="chest-item-icon">🍊</div><div><div style="font-weight:900;color:#ffd166">+${bonusCoins} ${t('coins')} & +25% HP</div></div>`;
   box.appendChild(coinRow);
-  $('chestModal').classList.remove('hidden');
+  showDialog('chestModal');
 }
 
 // ==================== EDEN SHOP ====================
@@ -570,6 +679,11 @@ function commitRunRecords(summary) {
 function openSummaryModal(summary, isVictory) {
   commitRunRecords(summary);
 
+  const reached = ACHIEVEMENTS.filter((a) => a.check(save) && !unlockedBeforeRun.has(a.id));
+  const names = reached.map((a) => a.name[lang]).join(lang === 'zh' ? '、' : ', ');
+  $('summaryAch').textContent = t('achThisRun').replace('{names}', names);
+  $('summaryAch').classList.toggle('hidden', reached.length === 0);
+
   const badge = $('summaryBadge');
   badge.textContent = isVictory ? 'VICTORY' : 'DEFEAT';
   badge.className = `summary-badge${isVictory ? ' victory' : ''}`;
@@ -607,7 +721,7 @@ function openSummaryModal(summary, isVictory) {
     dpsList.appendChild(row);
   });
 
-  $('summaryModal').classList.remove('hidden');
+  showDialog('summaryModal');
 }
 
 function togglePause() {
@@ -617,16 +731,21 @@ function togglePause() {
   }
   if (game.state === 'playing') {
     game.pause();
-    $('pauseModal').classList.remove('hidden');
+    showDialog('pauseModal');
   } else if (game.state === 'paused') {
-    $('pauseModal').classList.add('hidden');
+    hideDialog('pauseModal');
     game.resume();
   }
 }
 
+function showMuteState() {
+  $('btnMute').textContent = sound.muted ? '🔇' : '🔊';
+  $('btnMute').setAttribute('aria-pressed', String(sound.muted));
+}
+
 function toggleMute() {
   const muted = sound.toggleMute();
-  $('btnMute').textContent = muted ? '🔇' : '🔊';
+  showMuteState();
   save.muted = muted;
   writeSaveData(save);
   if (!muted && game.state === 'playing') sound.startBgm();
@@ -648,11 +767,11 @@ function openSettings() {
     $(`${id}Val`).textContent = `${save.settings[key]}%`;
   }
   for (const [id, key] of Object.entries(SETTING_SWITCHES)) $(id).checked = save.settings[key];
-  $('settingsModal').classList.remove('hidden');
+  showDialog('settingsModal');
 }
 
 function closeSettings() {
-  $('settingsModal').classList.add('hidden');
+  hideDialog('settingsModal');
 }
 
 for (const [id, key] of Object.entries(SETTING_SLIDERS)) {
@@ -676,18 +795,15 @@ for (const [id, key] of Object.entries(SETTING_SWITCHES)) {
 }
 
 function startNewRun() {
+  unlockedBeforeRun = new Set(ACHIEVEMENTS.filter((a) => a.check(save)).map((a) => a.id));
   if (!save.stats.mapsPlayed.includes(selectedMapId)) {
     save.stats.mapsPlayed.push(selectedMapId);
     writeSaveData(save);
   }
   $('titleScreen').classList.add('hidden');
-  $('shopModal').classList.add('hidden');
-  $('codexModal').classList.add('hidden');
-  $('pauseModal').classList.add('hidden');
-  $('summaryModal').classList.add('hidden');
-  $('levelUpModal').classList.add('hidden');
-  $('chestModal').classList.add('hidden');
+  hideAllDialogs();
   $('hud').classList.remove('hidden');
+  $('gameCanvas').focus({ preventScroll: true });
   sound.ensureContext();
   committed = { coins: 0, kills: 0 };
   game.startRun(selectedCharId, selectedMapId, save.upgrades);
@@ -696,11 +812,9 @@ function startNewRun() {
 function returnToTitle() {
   game.stop();
   $('hud').classList.add('hidden');
-  $('pauseModal').classList.add('hidden');
-  $('summaryModal').classList.add('hidden');
-  $('levelUpModal').classList.add('hidden');
-  $('chestModal').classList.add('hidden');
+  hideAllDialogs();
   $('titleScreen').classList.remove('hidden');
+  $('btnStart').focus({ preventScroll: true });
   updateTitleMeta();
   startTitleAnimation();
 }
@@ -708,8 +822,8 @@ function returnToTitle() {
 // ==================== WIRE UP EVENTS ====================
 $('btnStart').addEventListener('click', startNewRun);
 
-$('btnOpenShop').addEventListener('click', () => { renderShop(); $('shopModal').classList.remove('hidden'); });
-$('btnShopClose').addEventListener('click', () => $('shopModal').classList.add('hidden'));
+$('btnOpenShop').addEventListener('click', () => { renderShop(); showDialog('shopModal'); });
+$('btnShopClose').addEventListener('click', () => hideDialog('shopModal'));
 $('btnShopReset').addEventListener('click', () => {
   let refund = 0;
   META_UPGRADES.forEach((up) => {
@@ -723,19 +837,23 @@ $('btnShopReset').addEventListener('click', () => {
   updateTitleMeta();
 });
 
-$('btnOpenCodex').addEventListener('click', () => { renderCodex(); $('codexModal').classList.remove('hidden'); });
-$('btnCodexClose').addEventListener('click', () => $('codexModal').classList.add('hidden'));
+$('btnOpenCodex').addEventListener('click', () => { renderCodex(); showDialog('codexModal'); });
+$('btnCodexClose').addEventListener('click', () => hideDialog('codexModal'));
 $('tabBtnAch').addEventListener('click', () => {
   $('tabBtnAch').classList.add('active');
   $('tabBtnRecipes').classList.remove('active');
   $('achPanel').classList.remove('hidden');
   $('recipesPanel').classList.add('hidden');
+  $('tabBtnAch').setAttribute('aria-selected', 'true');
+  $('tabBtnRecipes').setAttribute('aria-selected', 'false');
 });
 $('tabBtnRecipes').addEventListener('click', () => {
   $('tabBtnRecipes').classList.add('active');
   $('tabBtnAch').classList.remove('active');
   $('recipesPanel').classList.remove('hidden');
   $('achPanel').classList.add('hidden');
+  $('tabBtnRecipes').setAttribute('aria-selected', 'true');
+  $('tabBtnAch').setAttribute('aria-selected', 'false');
 });
 
 $('btnCustomAvatar').addEventListener('click', () => $('avatarInput').click());
@@ -759,7 +877,7 @@ $('btnReroll').addEventListener('click', () => {
 });
 $('btnSkipHeal').addEventListener('click', () => {
   activeUpgradeChoices = [];
-  $('levelUpModal').classList.add('hidden');
+  hideDialog('levelUpModal');
   game.skipLevelUpAndHeal();
 });
 
@@ -777,10 +895,20 @@ $('btnSettingsPause').addEventListener('click', openSettings);
 $('btnSettingsClose').addEventListener('click', closeSettings);
 window.addEventListener('keydown', (e) => {
   // In a run, the game's own Esc handler does this
-  if (e.key === 'Escape' && game.state === 'idle') closeSettings();
+  if (e.key === 'Escape' && game.state === 'idle') hideAllDialogs();
 });
 $('btnBurst').addEventListener('click', () => game.tryTriggerFullBurst());
 $('btnResume').addEventListener('click', togglePause);
+// Phones may drop a hidden tab without warning, so bank what is new as it goes away.
+// `committed` keeps the same coins from being paid again if the player comes back.
+function bankUnfinishedRun() {
+  if (game.state !== 'idle') commitRunRecords(game.getRunSummary());
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) bankUnfinishedRun();
+});
+window.addEventListener('pagehide', bankUnfinishedRun);
+
 // Leaving mid-run still keeps what was earned
 $('btnRestartPause').addEventListener('click', () => {
   commitRunRecords(game.getRunSummary());
@@ -793,18 +921,18 @@ $('btnQuitTitle').addEventListener('click', () => {
 $('btnPlayAgain').addEventListener('click', startNewRun);
 $('btnSummaryTitle').addEventListener('click', returnToTitle);
 $('btnEndless').addEventListener('click', () => {
-  $('summaryModal').classList.add('hidden');
+  hideDialog('summaryModal');
   game.enterEndlessMode();
 });
 $('btnChestClaim').addEventListener('click', () => {
-  $('chestModal').classList.add('hidden');
+  hideDialog('chestModal');
   game.resume();
 });
 
 // Initialize!
 if (save.muted) {
   sound.setMuted(true);
-  $('btnMute').textContent = '🔇';
+  showMuteState();
 }
 applySettings();
 loadCustomAvatarFromSave();
