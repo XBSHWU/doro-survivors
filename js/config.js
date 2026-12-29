@@ -263,7 +263,7 @@ export const CHARACTERS = [
     },
     startWeapon: 'orbit',
     color: '#ff9f1c',
-    stats: { maxHp: 100, speed: 245, might: 0.98, cooldown: 0.9, area: 1.0, magnet: 135, burstRate: 1.1, critBonus: 0.05 },
+    stats: { maxHp: 130, speed: 245, might: 1.2, cooldown: 0.9, area: 1.0, magnet: 135, burstRate: 1.1, critBonus: 0.05 },
   },
   {
     id: 'scarlet',
