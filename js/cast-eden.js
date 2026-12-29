@@ -295,7 +295,7 @@ export const edenCast = {
   boss: 'blossom',
 
   types: {
-    bud: { hp: 52, speed: 50, damage: 13, radius: 17, xp: 6, mass: 1.5, tip: 'tipBud' },
+    bud: { hp: 58, speed: 52, damage: 15, radius: 17, xp: 6, mass: 1.5, tip: 'tipBud' },
     pollinator: { hp: 34, speed: 92, damage: 8, radius: 15, xp: 9, mass: 0.8, tip: 'tipPollinator' },
     ...bossTypes,
   },

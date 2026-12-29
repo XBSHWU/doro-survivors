@@ -15,10 +15,10 @@ export const COLORS = {
 const { body: BODY, pink: PINK, core: CORE, hot: HOT, stem: STEM, leaf: LEAF, heal: HEAL, danger: DANGER } = COLORS;
 
 // Petal fan: groups of petals with wide openings between them, turning a little each volley
-const FAN = { warn: 0.85, groups: 4, petals: 4, spread: 0.6, volleys: 5, every: 0.42, turn: 0.17, speed: 205, damage: 0.65 };
+const FAN = { warn: 0.85, groups: 4, petals: 4, spread: 0.6, volleys: 5, every: 0.42, turn: 0.17, speed: 205, damage: 0.7 };
 // Root lines start clear of her body, so the space beside her is always safe
 const ROOTS = { warn: 1.05, strike: 0.4, lines: 3, apart: 0.7, from: 122, to: 450, half: 22 };
-const REST = { fan: 0.5, roots: 2.2 };
+const REST = { fan: 0.4, roots: 1.7 };
 const PODS = { below: 0.5, every: 8, count: 2, max: 4, hatch: 4.5, buds: 2, flight: 0.5, reach: 135 };
 
 export const bossTypes = {
