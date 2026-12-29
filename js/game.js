@@ -1193,7 +1193,8 @@ export class DoroGame {
 
       for (let j = this.enemies.length - 1; j >= 0; j--) {
         const e = this.enemies[j];
-        if (pr.hitSet.has(e.id)) continue;
+        // Splash damage below can remove several enemies, leaving j past the end
+        if (!e || pr.hitSet.has(e.id)) continue;
         const rr = pr.radius + e.radius;
         const dx = e.x - pr.x;
         const dy = e.y - pr.y;
@@ -1403,9 +1404,9 @@ export class DoroGame {
 
   _updateEnemies(dt) {
     const p = this.player;
-    const len = this.enemies.length;
 
-    for (let i = 0; i < len; i++) {
+    // Read the length live: a revive triggered in this loop removes nearby enemies
+    for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
       if (e.hitFlash > 0) e.hitFlash -= dt;
       if (e.slowTimer > 0) e.slowTimer -= dt;
@@ -1506,6 +1507,7 @@ export class DoroGame {
       }
     }
 
+    const len = this.enemies.length;
     for (let i = 0; i < len; i++) {
       const a = this.enemies[i];
       for (let j = i + 1; j < Math.min(len, i + 18); j++) {
