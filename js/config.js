@@ -255,14 +255,15 @@ export const CHARACTERS = [
     name: { zh: '狂暴橘子 Doro', en: 'Orange Gremlin' },
     title: { zh: '高速掠奪者', en: 'Citrus Speedster' },
     desc: {
-      zh: '頭頂大橘子的極速小怪獸！自帶「迴旋橘陣」，移速 +22%、拾取 +35%。',
-      en: 'Turbo gremlin with an orange hat! Orbiting Mandarins, +22% Speed & +35% Magnet.',
+      zh: '頭頂大橘子的極速小怪獸！自帶 2 級「迴旋橘陣」，移速 +22%、拾取 +35%。',
+      en: 'Turbo gremlin with an orange hat! Starts with level 2 Orbiting Mandarins, +22% Speed & +35% Magnet.',
     },
     burst: {
       name: { zh: '橘子衝刺', en: 'Orange Dash' },
       desc: { zh: '速度大增，把撞到的敵人彈飛', en: 'Run at top speed and send enemies flying' },
     },
     startWeapon: 'orbit',
+    startLevel: 2, // two oranges alone rarely survive the first boss
     color: '#ff9f1c',
     stats: { maxHp: 130, speed: 245, might: 1.2, cooldown: 0.9, area: 1.0, magnet: 135, burstRate: 1.1, critBonus: 0.05 },
   },

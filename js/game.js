@@ -185,7 +185,7 @@ export class DoroGame {
       burstCharge: 35,
       burstTimer: 0,
       weapons: {
-        [char.startWeapon]: { level: 1, evolved: false, cd: 0.15 },
+        [char.startWeapon]: { level: char.startLevel || 1, evolved: false, cd: 0.15 },
       },
       passives: {},
     };
