@@ -18,6 +18,7 @@ import {
   drawEnemyBullet,
 } from './sprites.js';
 import { Effects, drawBossTitleCard } from './effects.js';
+import { BURST_TIME, startBurst, updateBurst, drawBurst, burstSpeed, isDashing } from './bursts.js';
 
 const MAX_ENEMIES = 260;
 const MAX_GEMS = 280;
@@ -178,7 +179,6 @@ export class DoroGame {
       rerollsLeft: 3 + (this.meta.rerolls || 0),
       burstCharge: 35,
       burstTimer: 0,
-      burstMissileTimer: 0,
       weapons: {
         [char.startWeapon]: { level: 1, evolved: false, cd: 0.15 },
       },
@@ -213,6 +213,7 @@ export class DoroGame {
     this.particles = [];
     this.damageNums = [];
     this.effects.reset();
+    this.burst = null; // the running burst skill, see bursts.js
 
     // Presentation: these pause or slow the battle, in real seconds
     this.bossIntro = null;
@@ -321,7 +322,7 @@ export class DoroGame {
       base.speed *
       (1 + (m.speed || 0) * 0.06) *
       (1 + (p.passives.paws || 0) * 0.1) *
-      (burst ? 1.25 : 1) *
+      (burst ? burstSpeed(this) : 1) *
       (boost ? 1.45 : 1);
 
     const fireRate =
@@ -346,7 +347,7 @@ export class DoroGame {
     const p = this.player;
     if (!p || this.bossIntro || p.burstCharge < 100 || p.burstTimer > 0) return false;
     p.burstCharge = 0;
-    p.burstTimer = 8.0;
+    p.burstTimer = BURST_TIME;
     p.invuln = Math.max(p.invuln, 1.8);
     this.shake = 14;
     this.screenFlash = 0.7;
@@ -354,20 +355,10 @@ export class DoroGame {
     sound.playFullBurst();
     sound.intenseMode = true;
 
-    this.novas.push({
-      x: p.x,
-      y: p.y,
-      r: 20,
-      maxR: 340,
-      damage: 48 * this.getStats().might,
-      color: '#ffd166',
-      weaponId: 'burst',
-      hitSet: new Set(),
-      text: 'FULL BURST!!',
-    });
+    startBurst(this);
 
     this.cb.onRunEvent?.('burst');
-    this.cb.onFullBurst?.(this.char.variant);
+    this.cb.onFullBurst?.(this.char);
     this._emitHud();
     return true;
   }
@@ -530,11 +521,7 @@ export class DoroGame {
     // Full Burst countdown
     if (p.burstTimer > 0) {
       p.burstTimer -= dt;
-      p.burstMissileTimer -= dt;
-      if (p.burstMissileTimer <= 0) {
-        p.burstMissileTimer = 0.22;
-        this._fireBurstMissiles(stats);
-      }
+      updateBurst(this, dt, stats);
       if (p.burstTimer <= 0) {
         p.burstTimer = 0;
         sound.intenseMode = this.enemies.some((e) => e.isBoss);
@@ -1246,19 +1233,6 @@ export class DoroGame {
     sound.playXp();
   }
 
-  _fireBurstMissiles(stats) {
-    const p = this.player;
-    const targets = this._findNearestEnemies(3, 620);
-    for (let i = 0; i < 3; i++) {
-      const a = targets[i] ? Math.atan2(targets[i].y - p.y, targets[i].x - p.x) : Math.random() * Math.PI * 2;
-      this.projectiles.push({
-        kind: 'burstStar', weaponId: 'burst', evolved: true,
-        x: p.x, y: p.y, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, speed: 520,
-        radius: 12, damage: 34 * stats.might, pierce: 2, life: 1.5, rot: a, hitSet: new Set(), knockback: 90,
-      });
-    }
-  }
-
   // ==================== ENTITY UPDATES ====================
   _updateSlashes(dt) {
     for (let i = this.slashes.length - 1; i >= 0; i--) {
@@ -1715,7 +1689,7 @@ export class DoroGame {
       e.x += e.vx * dt;
       e.y += e.vy * dt;
 
-      if (dist < e.radius + p.radius - 4) {
+      if (dist < e.radius + p.radius - 4 && !isDashing(this)) {
         this._damagePlayer(e.damage);
       }
     }
@@ -2216,6 +2190,7 @@ export class DoroGame {
       }
     }
     for (const m of this.meteors) drawMeteor(ctx, m);
+    drawBurst(ctx, this);
 
     // 12. Enemy Bullets
     for (const b of this.enemyBullets) drawEnemyBullet(ctx, b);

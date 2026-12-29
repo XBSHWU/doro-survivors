@@ -1298,9 +1298,17 @@ export function drawBurstCutIn(canvas, variant = 'classic', customImg = null) {
   canvas.height = h;
 
   const bg = ctx.createLinearGradient(0, 0, w, h);
-  bg.addColorStop(0, '#2a0845');
-  bg.addColorStop(0.5, '#ff2a85');
-  bg.addColorStop(1, '#ff9f1c');
+  const [dark, mid, bright] = {
+    classic: ['#2a0845', '#ff2a85', '#ff9f1c'],
+    eden: ['#06263b', '#0fa3a3', '#ffd166'],
+    gremlin: ['#4a1500', '#ff7a00', '#ffd166'],
+    scarlet: ['#1a0510', '#b3123a', '#ff5c6c'],
+    snowwhite: ['#16223a', '#5f7ea8', '#ff9f1c'],
+    modernia: ['#12061f', '#7a1fa2', '#ff2a85'],
+  }[variant] || ['#2a0845', '#ff2a85', '#ff9f1c'];
+  bg.addColorStop(0, dark);
+  bg.addColorStop(0.5, mid);
+  bg.addColorStop(1, bright);
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
@@ -1312,8 +1320,9 @@ export function drawBurstCutIn(canvas, variant = 'classic', customImg = null) {
   }
 
   drawMandarin(ctx, 110, 48, 22, 0.4, true);
-  drawMandarin(ctx, 540, 125, 26, -0.5, true);
-  drawMandarin(ctx, 485, 42, 16, 1.1, false);
+  // Kept left of the skill name
+  drawMandarin(ctx, 345, 140, 24, -0.5, true);
+  drawMandarin(ctx, 385, 40, 16, 1.1, false);
 
   drawDoro(ctx, 210, 102, {
     scale: 3.0, facing: 1, moving: false, variant, burstActive: true, time: 1.2, customImg,

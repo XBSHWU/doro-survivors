@@ -81,7 +81,6 @@ export const I18N = {
     swarmIncoming: '⚠ 萊徹大軍包圍網來襲！',
     thiefIncoming: '🍊 偷橘子怪出現！快攔截牠！',
     feverIncoming: '🌟 黃金橘子狂潮！金幣雙倍＋全圖橘子雨！',
-    fullBurstShout: 'DORO FULL BURST!!',
     evolvedBanner: '★ 超武進化完成！',
     speedBoostBanner: '⚡ 方舟加速道！極速爆發！',
     frostNovaBanner: '❄️ 冰霜結晶碎裂！萊徹凍結！',
@@ -171,7 +170,6 @@ export const I18N = {
     swarmIncoming: '⚠ RAPTURE SWARM ENCIRCLEMENT!',
     thiefIncoming: '🍊 ORANGE THIEF SPOTTED! CATCH IT!',
     feverIncoming: '🌟 GOLDEN MANDARIN FEVER! 2× COINS & RAIN!',
-    fullBurstShout: 'DORO FULL BURST!!',
     evolvedBanner: '★ WEAPON EVOLVED!',
     speedBoostBanner: '⚡ ARK BOOST PAD! TURBO SURGE!',
     frostNovaBanner: '❄️ FROST CRYSTAL SHATTERED! ENEMIES FROZEN!',
@@ -221,6 +219,10 @@ export const CHARACTERS = [
       zh: '最經典的粉紅迷因生物。能力均衡，自帶「飛天橘子」，爆裂充能 +15%。',
       en: 'Iconic pink meme gremlin. Balanced stats, Flying Mandarin & +15% Burst charge.',
     },
+    burst: {
+      name: { zh: '橘子雨', en: 'Orange Rain' },
+      desc: { zh: '橘子從天而降，邊打邊補血', en: 'Oranges fall from the sky, hitting foes and healing you' },
+    },
     startWeapon: 'orange',
     color: '#ff6eb4',
     stats: { maxHp: 115, speed: 205, might: 1.05, cooldown: 1.0, area: 1.0, magnet: 98, burstRate: 1.15, critBonus: 0 },
@@ -233,6 +235,10 @@ export const CHARACTERS = [
     desc: {
       zh: '裝備高科技光環。自帶「失樂園聖光」，傷害 +20%、範圍 +15%。',
       en: 'High-tech halo unit. Starts with Paradise Beam, +20% Might & +15% Area.',
+    },
+    burst: {
+      name: { zh: '聖光掃射', en: 'Holy Sweep' },
+      desc: { zh: '巨大光束貫穿全場，繞著自己掃一整圈', en: 'A huge beam shines both ways and turns one full circle' },
     },
     startWeapon: 'beam',
     color: '#38efdb',
@@ -247,6 +253,10 @@ export const CHARACTERS = [
       zh: '頭頂大橘子的極速小怪獸！自帶「迴旋橘陣」，移速 +22%、拾取 +35%。',
       en: 'Turbo gremlin with an orange hat! Orbiting Mandarins, +22% Speed & +35% Magnet.',
     },
+    burst: {
+      name: { zh: '橘子衝刺', en: 'Orange Dash' },
+      desc: { zh: '速度大增，把撞到的敵人彈飛', en: 'Run at top speed and send enemies flying' },
+    },
     startWeapon: 'orbit',
     color: '#ff9f1c',
     stats: { maxHp: 100, speed: 245, might: 0.98, cooldown: 0.9, area: 1.0, magnet: 135, burstRate: 1.1, critBonus: 0.05 },
@@ -259,6 +269,10 @@ export const CHARACTERS = [
     desc: {
       zh: '戴著大斗笠的劍術達人！自帶「紅蓮妖刀斬」，暴擊率 +16%、傷害 +15%。',
       en: 'Straw-hat swordmaster! Starts with Scarlet Katana, +16% Crit & +15% Might.',
+    },
+    burst: {
+      name: { zh: '居合連斬', en: 'Iaido Flurry' },
+      desc: { zh: '時間變慢，瞬間連斬附近的敵人', en: 'Time slows while you cut down everything nearby' },
     },
     startWeapon: 'katana',
     color: '#ff3864',
@@ -273,6 +287,10 @@ export const CHARACTERS = [
       zh: '披風與重砲的荒野獵人！自帶「巨型橘子隕石」，血厚且範圍 +22%。',
       en: 'Cloaked heavy-ordnance hunter! Starts with Giant Orange Meteor, +22% Area & high HP.',
     },
+    burst: {
+      name: { zh: '巨型隕石', en: 'Giant Meteor' },
+      desc: { zh: '蓄力後砸下一顆超大橘子', en: 'Charge up, then drop one enormous orange' },
+    },
     startWeapon: 'meteor',
     color: '#e2e8f0',
     stats: { maxHp: 145, speed: 188, might: 1.22, cooldown: 1.0, area: 1.22, magnet: 95, burstRate: 1.0, critBonus: 0.08 },
@@ -285,6 +303,10 @@ export const CHARACTERS = [
     desc: {
       zh: '雙翼浮游砲火力全開！自帶「Doro 機槍砲台」，射速極快且爆裂充能 +25%。',
       en: 'Wing-pod firepower! Starts with Doro Gun Turret, rapid fire & +25% Burst charge.',
+    },
+    burst: {
+      name: { zh: '全彈發射', en: 'All Barrels' },
+      desc: { zh: '展開浮游砲，連射追蹤彈', en: 'Pods unfold and pour out homing missiles' },
     },
     startWeapon: 'turret',
     color: '#c77dff',

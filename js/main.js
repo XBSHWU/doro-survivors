@@ -203,6 +203,7 @@ function renderCharacterCards() {
       <h3>${c.name[lang]}</h3>
       <div class="char-subtitle">${c.title[lang]} • ${WEAPONS[c.startWeapon].icon} ${WEAPONS[c.startWeapon].name[lang]}</div>
       <div class="char-desc">${c.desc[lang]}</div>
+      <div class="char-burst" title="${c.burst.desc[lang]}"><b>⚡ ${c.burst.name[lang]}</b> ${c.burst.desc[lang]}</div>
     `;
 
     card.appendChild(preview);
@@ -342,10 +343,11 @@ function showBanner(i18nKey, style = 'pink') {
   bannerTimeout = setTimeout(() => el.classList.add('hidden'), 3000);
 }
 
-function showFullBurstCutIn(variant) {
+function showFullBurstCutIn(char) {
   const wrap = $('burstCutin');
-  drawBurstCutIn($('burstCanvas'), variant, customAvatarImg);
-  $('cutinMain').textContent = t('fullBurstShout');
+  drawBurstCutIn($('burstCanvas'), char.variant, customAvatarImg);
+  $('cutinMain').textContent = char.burst.name[lang];
+  $('cutinDesc').textContent = char.burst.desc[lang];
   wrap.classList.remove('hidden');
   const band = wrap.querySelector('.cutin-band');
   band.style.animation = 'none';
