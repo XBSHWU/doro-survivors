@@ -21,6 +21,7 @@ import {
 import { Effects, drawBossTitleCard } from './effects.js';
 import { BURST_TIME, startBurst, updateBurst, drawBurst, burstSpeed, isDashing } from './bursts.js';
 import { CASTS } from './casts.js';
+import { NORMAL_RULES } from './modes.js';
 import { QUEEN_PHASE_AT, createQueenState, limitQueenDamage, updateQueen } from './queen.js';
 
 const MAX_ENEMIES = 260;
@@ -156,7 +157,9 @@ export class DoroGame {
     window.addEventListener('pointercancel', releasePointer);
   }
 
-  startRun(charId, mapId, metaUpgrades) {
+  /** rules: see NORMAL_RULES in modes.js; anything left out stays normal */
+  startRun(charId, mapId, metaUpgrades, rules = {}) {
+    this.rules = { ...NORMAL_RULES, ...rules };
     const char = CHARACTERS.find((c) => c.id === charId) || CHARACTERS[0];
     this.char = char;
     this.mapId = CASTS[mapId] ? mapId : 'eden';
@@ -165,7 +168,7 @@ export class DoroGame {
     this.floorBusyUntil = 0; // see claimFloor in cast-tools.js
     this.meta = metaUpgrades || { might: 0, maxHp: 0, speed: 0, xpGain: 0, rerolls: 0, revive: 0 };
 
-    const maxHp = char.stats.maxHp + (this.meta.maxHp || 0) * 20;
+    const maxHp = Math.round((char.stats.maxHp + (this.meta.maxHp || 0) * 20) * this.rules.maxHp);
 
     this.player = {
       x: 0,
@@ -325,12 +328,14 @@ export class DoroGame {
 
     const might =
       base.might *
+      this.rules.might *
       (1 + (m.might || 0) * 0.1) *
       (1 + (p.passives.ribbon || 0) * 0.18) *
       (burst ? 1.5 : 1);
 
     const speed =
       base.speed *
+      this.rules.moveSpeed *
       (1 + (m.speed || 0) * 0.06) *
       (1 + (p.passives.paws || 0) * 0.1) *
       (burst ? burstSpeed(this) : 1) *
@@ -346,8 +351,8 @@ export class DoroGame {
 
     const area = base.area * (1 + (p.passives.halo || 0) * 0.16);
     const magnet = base.magnet * (1 + (p.passives.magnet || 0) * 0.32) * (this.feverTimer > 0 ? 1.55 : 1);
-    const xpMult = 1 + (m.xpGain || 0) * 0.12;
-    const burstRate = base.burstRate * (1 + (p.passives.core || 0) * 0.12);
+    const xpMult = (1 + (m.xpGain || 0) * 0.12) * this.rules.xp;
+    const burstRate = base.burstRate * (1 + (p.passives.core || 0) * 0.12) * this.rules.burstRate;
     const regen = (p.passives.paws || 0) * 0.5;
     const critChance = (burst ? 0.35 : 0.14) + (base.critBonus || 0);
 
@@ -559,7 +564,7 @@ export class DoroGame {
           this.pickups.push({ kind: 'heal', x: fx, y: fy, bob: 0 });
         } else {
           this._spawnGem(fx, fy, 18);
-          this.coinsEarned += 2;
+          this._gainCoins(2);
           this._spawnParticle(fx, fy, 0, -40, '#ffd166', 4.5, 0.45);
         }
       }
@@ -632,7 +637,7 @@ export class DoroGame {
       } else {
         p.hp = Math.min(p.maxHp, p.hp + 25);
         // Endless levels keep coming, so the coins stop after ten
-        if (this.maxedLevels++ < 10) this.coinsEarned += 20;
+        if (this.maxedLevels++ < 10) this._gainCoins(20);
       }
     }
     if (this.state === 'playing' && this.pendingChests > 0) {
@@ -704,7 +709,7 @@ export class DoroGame {
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0 && this.enemies.length < MAX_ENEMIES) {
       const minute = t / 60;
-      this.spawnTimer = Math.max(0.16, 0.82 - minute * 0.11);
+      this.spawnTimer = Math.max(0.16, 0.82 - minute * 0.11) / this.rules.spawnRate;
       const batch = Math.min(this.endless ? 12 : 6, 1 + Math.floor(minute * 0.95));
       for (let i = 0; i < batch; i++) {
         if (this.enemies.length >= MAX_ENEMIES) break;
@@ -828,7 +833,7 @@ export class DoroGame {
     const endlessMin = this.endless ? (this.time - this.endlessFrom) / 60 : 0;
     const hpScale = (1 + minute * 0.34) * (def.isBoss ? 1.25 : 1.6) ** endlessMin;
     const baseHp = (this.endless && def.endlessHp) || def.hp;
-    const maxHp = Math.round(baseHp * hpScale);
+    const maxHp = Math.round(baseHp * hpScale * this.rules.enemyHp);
 
     this.enemies.push({
       id: Math.random(),
@@ -839,8 +844,8 @@ export class DoroGame {
       vy: 0,
       hp: maxHp,
       maxHp,
-      speed: def.speed * (1 + Math.min(0.45, minute * 0.045) + Math.min(0.5, endlessMin * 0.06)),
-      damage: Math.round(def.damage * (1 + minute * 0.12) * 1.12 ** endlessMin),
+      speed: def.speed * (1 + Math.min(0.45, minute * 0.045) + Math.min(0.5, endlessMin * 0.06)) * this.rules.enemySpeed,
+      damage: Math.round(def.damage * (1 + minute * 0.12) * 1.12 ** endlessMin * this.rules.enemyDamage),
       radius: def.radius,
       xp: def.xp,
       mass: def.mass,
@@ -947,7 +952,7 @@ export class DoroGame {
       if (roll < 0.42) this.pickups.push({ kind: 'heal', x: pr.x, y: pr.y, bob: 0 });
       else if (roll < 0.72) this.pickups.push({ kind: 'magnet', x: pr.x, y: pr.y, bob: 0 });
       else this.pickups.push({ kind: 'bomb', x: pr.x, y: pr.y, bob: 0 });
-      this.coinsEarned += this.feverTimer > 0 ? 16 : 8;
+      this._gainCoins(this.feverTimer > 0 ? 16 : 8);
       for (let k = 0; k < 10; k++) {
         const a = Math.random() * Math.PI * 2;
         this._spawnParticle(pr.x, pr.y, Math.cos(a) * 120, Math.sin(a) * 120, '#ff9f1c', 4.5, 0.45);
@@ -1626,7 +1631,7 @@ export class DoroGame {
     }
 
     if (e.isBoss) {
-      this.coinsEarned += (e.isFinalBoss ? 120 : (e.type === 'alteisen' ? 75 : 45)) * coinMult;
+      this._gainCoins((e.isFinalBoss ? 120 : (e.type === 'alteisen' ? 75 : 45)) * coinMult);
       this.dyingBosses.push({ e, t: 0, nextBlast: 0 });
       this.shake = 14;
       this.zoomPunch = 1;
@@ -1647,7 +1652,7 @@ export class DoroGame {
         this.player.invuln = VICTORY_DELAY + 0.5;
       }
     } else if (e.isThief) {
-      this.coinsEarned += 10 * coinMult;
+      this._gainCoins(10 * coinMult);
       this._freezeFrame(0.05);
       this._spawnGem(e.x, e.y, e.xp);
       const roll = Math.random();
@@ -1662,7 +1667,7 @@ export class DoroGame {
         else if (r < 0.82) this.pickups.push({ kind: 'magnet', x: e.x, y: e.y, bob: 0 });
         else this.pickups.push({ kind: 'bomb', x: e.x, y: e.y, bob: 0 });
       }
-      if (Math.random() < (this.endless ? 0.05 : 0.14)) this.coinsEarned += coinMult;
+      if (Math.random() < (this.endless ? 0.05 : 0.14)) this._gainCoins(coinMult);
     }
   }
 
@@ -1885,6 +1890,10 @@ export class DoroGame {
     }
   }
 
+  _gainCoins(amount) {
+    this.coinsEarned += amount * this.rules.coins;
+  }
+
   _gainXp(amount) {
     const p = this.player;
     p.xp += amount;
@@ -2057,7 +2066,7 @@ export class DoroGame {
     }
 
     const bonusCoins = (10 + Math.floor(Math.random() * 11)) * (this.feverTimer > 0 ? 2 : 1);
-    this.coinsEarned += bonusCoins;
+    this._gainCoins(bonusCoins);
     this.player.hp = Math.min(this.player.maxHp, this.player.hp + Math.round(this.player.maxHp * 0.25));
 
     this._emitHud();
@@ -2417,7 +2426,7 @@ export class DoroGame {
       level: p.level,
       time: this.time,
       kills: this.kills,
-      coins: this.coinsEarned,
+      coins: Math.floor(this.coinsEarned),
       burstCharge: p.burstCharge,
       burstTimer: p.burstTimer,
       feverTimer: this.feverTimer,
@@ -2433,7 +2442,7 @@ export class DoroGame {
       time: this.time,
       kills: this.kills,
       level: this.player.level,
-      coinsEarned: this.coinsEarned,
+      coinsEarned: Math.floor(this.coinsEarned),
       damageByWeapon: { ...this.damageByWeapon },
       weapons: this.player.weapons,
       victory: this.victoryTriggered,
