@@ -22,6 +22,9 @@ import { Effects, drawBossTitleCard } from './effects.js';
 import { BURST_TIME, startBurst, updateBurst, drawBurst, burstSpeed, isDashing } from './bursts.js';
 import { CASTS } from './casts.js';
 import { NORMAL_RULES } from './modes.js';
+import {
+  createElites, updateElites, eliteDamage, eliteKilled, drawElitesFloor, drawElitesOver, gooSpeed, rushSpeed,
+} from './elites.js';
 import { QUEEN_PHASE_AT, createQueenState, limitQueenDamage, updateQueen } from './queen.js';
 
 const MAX_ENEMIES = 260;
@@ -237,6 +240,7 @@ export class DoroGame {
     this.damageNums = [];
     this.effects.reset();
     this.burst = null; // the running burst skill, see bursts.js
+    this.elites = createElites();
 
     // Presentation: these pause or slow the battle, in real seconds
     this.bossIntro = null;
@@ -350,6 +354,7 @@ export class DoroGame {
       (1 + (m.speed || 0) * 0.06) *
       (1 + (p.passives.paws || 0) * 0.1) *
       (burst ? burstSpeed(this) : 1) *
+      gooSpeed(this) *
       (boost ? 1.45 : 1);
 
     const fireRate =
@@ -603,6 +608,7 @@ export class DoroGame {
     this._updateTurrets(dt, stats);
     this._updatePools(dt);
     this.cast.update?.(this, dt);
+    updateElites(this, dt);
     this._updateEnemies(dt);
     this._updateEnemyBullets(dt);
     this._updateGems(dt, stats);
@@ -664,7 +670,7 @@ export class DoroGame {
     if (t >= 40 && !this.eventsTriggered.has('thief1')) {
       this.eventsTriggered.add('thief1');
       this.cb.onBanner?.('thiefIncoming', 'gold');
-      for (let i = 0; i < 3; i++) this._spawnEnemy('thief', 440);
+      for (let i = 0; i < 2; i++) this._spawnEnemy('thief', 440);
     }
     if (t >= 75 && !this.eventsTriggered.has('boss1')) {
       this.eventsTriggered.add('boss1');
@@ -756,7 +762,7 @@ export class DoroGame {
     if (r < 0.6) return 'shield';
     if (r < 0.82) return 'charger';
     // Spawns come by the dozen now: a handful of thieves per run, or chests lose their worth
-    if (r < (this.endless ? 0.9985 : 0.996)) return 'artillery';
+    if (r < (this.endless ? 0.9985 : 0.9975)) return 'artillery';
     return 'thief';
   }
 
@@ -1585,6 +1591,7 @@ export class DoroGame {
     let dmg = Math.max(1, Math.round(rawDamage * (isCrit ? 1.65 : 1) * (0.92 + Math.random() * 0.16)));
     if (e.queen) dmg = Math.ceil(limitQueenDamage(this, e, dmg));
     if (e.own && this.cast.takeDamage) dmg = Math.ceil(this.cast.takeDamage(this, e, dmg));
+    if (e.elite) dmg = eliteDamage(this, e, dmg, weaponId, knockback, angle);
     if (dmg <= 0) return;
     e.hp -= dmg;
     e.hitFlash = 0.12;
@@ -1678,6 +1685,8 @@ export class DoroGame {
       if (roll < 0.2) this.pickups.push({ kind: 'heal', x: e.x + 12, y: e.y, bob: 0 });
       else if (roll < 0.4) this.pickups.push({ kind: 'magnet', x: e.x + 12, y: e.y, bob: 0 });
       else this.pickups.push({ kind: 'chest', x: e.x + 12, y: e.y, bob: 0 });
+    } else if (e.elite) {
+      eliteKilled(this, e, hit);
     } else {
       this._spawnGem(e.x, e.y, e.xp);
       if (Math.random() < 0.012) {
@@ -1717,9 +1726,11 @@ export class DoroGame {
         continue;
       }
 
-      const slowMult = e.slowTimer > 0 ? 0.55 : 1;
+      const slowMult = (e.slowTimer > 0 ? 0.55 : 1) * rushSpeed(this, e);
 
-      if (e.queen) {
+      if (e.steer) {
+        e.steer(this, e, dt, { dx, dy, dist, slowMult });
+      } else if (e.queen) {
         updateQueen(this, e, dt, { dx, dy, dist, slowMult, room: MAX_ENEMIES - this.enemies.length });
       } else if (e.own && this.cast.move) {
         this.cast.move(this, e, dt, { dx, dy, dist, slowMult, room: MAX_ENEMIES - this.enemies.length });
@@ -2207,6 +2218,7 @@ export class DoroGame {
 
     // 6. Enemies
     this.cast.drawFloor?.(ctx, this);
+    drawElitesFloor(ctx, this);
     this.effects.drawCorpses(ctx);
     for (const e of this.enemies) {
       if (this.bossIntro?.boss === e) continue; // drawn last, on its way down
@@ -2215,6 +2227,7 @@ export class DoroGame {
     }
     this._renderDyingBosses(ctx);
     this.cast.drawOver?.(ctx, this);
+    drawElitesOver(ctx, this);
 
     // 7. Novas & Katana Slashes
     for (const n of this.novas) {
@@ -2399,6 +2412,7 @@ export class DoroGame {
         targets.push({ x: e.x, y: e.y, color: e.isBoss ? '#ff1744' : '#ffd166', icon: e.type === 'alteisen' ? '🚂' : (e.isBoss ? '💀' : '🍊') });
       }
     }
+    for (const { x, y } of this.elites.alive) targets.push({ x, y, color: '#ffd166', icon: '👑' });
     const p = this.player;
     const away = (o) => Math.hypot(o.x - p.x, o.y - p.y);
     const chests = this.pickups.filter((pk) => pk.kind === 'chest').sort((a, b) => away(a) - away(b));
