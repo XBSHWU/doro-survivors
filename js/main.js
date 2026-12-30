@@ -12,11 +12,9 @@ import {
   ACHIEVEMENTS,
   BESTIARY,
   ENEMY_TYPES,
-  STORAGE_KEY,
-  loadSaveData,
-  readSaveData,
-  writeSaveData,
 } from './config.js';
+import { STORAGE_KEY, loadSaveData, readSaveData, writeSaveData } from './save.js';
+import { addToRecords, renderRecords } from './records.js';
 import { sound } from './audio.js';
 import { drawDoro, drawTitleHeroScene, drawBurstCutIn, drawEnemy, getEnemySprite } from './sprites.js';
 import { CASTS } from './casts.js';
@@ -25,7 +23,7 @@ import { DIFFICULTIES, DAILY_REWARD, dailyChallenge, dayKey, isUnlocked } from '
 import { DoroGame } from './game.js';
 
 const save = loadSaveData();
-let lang = save.lang || 'zh';
+let lang = save.lang;
 let selectedCharId = CHARACTERS[0].id;
 let selectedMapId = MAPS[0].id;
 let selectedDifficulty = 'normal';
@@ -41,7 +39,7 @@ let cutinTimeout = null;
 let activeUpgradeChoices = [];
 let customAvatarImg = null;
 let shownAvatar = null;
-let committed = { coins: 0, kills: 0 }; // already banked from the current run
+let committed = null; // the last summary of the current run, already banked
 let unlockedBeforeRun = new Set();
 
 const $ = (id) => document.getElementById(id);
@@ -868,18 +866,22 @@ function recordDaily({ victory, kills, time }) {
   if (victory && !best.paid) {
     best.paid = true;
     save.coins += DAILY_REWARD;
+    save.records.dailyWins += 1;
   }
   save.daily = best;
 }
 
 function commitRunRecords(summary) {
   // A run that goes endless is summarised twice; bank only what is new
-  const coins = summary.coinsEarned - committed.coins;
-  const kills = summary.kills - committed.kills;
-  committed = { coins: summary.coinsEarned, kills: summary.kills };
+  const before = committed;
+  const run = { ...summary, daily: !!runDaily, difficulty: runDifficulty };
+  const coins = run.coinsEarned - (before?.coinsEarned || 0);
+  const kills = run.kills - (before?.kills || 0);
+  committed = run;
   changeSave(() => {
     save.coins += coins;
     save.stats.totalKills += kills;
+    addToRecords(save.records, run, before);
     if (summary.coinsEarned > save.stats.maxCoinsRun) save.stats.maxCoinsRun = summary.coinsEarned;
     if (summary.time > save.bestTime) save.bestTime = summary.time;
     if (summary.kills > save.bestKills) save.bestKills = summary.kills;
@@ -1072,7 +1074,7 @@ function startNewRun(daily = null) {
   $('hud').classList.remove('hidden');
   $('gameCanvas').focus({ preventScroll: true });
   sound.ensureContext();
-  committed = { coins: 0, kills: 0 };
+  committed = null;
   if (daily) game.startRun(daily.char.id, mapId, null, daily.rules);
   else {
     const { rules } = DIFFICULTIES.find((d) => d.id === runDifficulty);
@@ -1111,10 +1113,11 @@ $('btnShopReset').addEventListener('click', () => {
   updateTitleMeta();
 });
 
-const CODEX_TABS = { tabBtnAch: 'achPanel', tabBtnRecipes: 'recipesPanel', tabBtnEnemies: 'enemiesPanel' };
+const CODEX_TABS = { tabBtnAch: 'achPanel', tabBtnRecipes: 'recipesPanel', tabBtnEnemies: 'enemiesPanel', tabBtnRecords: 'recordsPanel' };
 
 function selectCodexTab(chosen) {
   if (chosen === 'tabBtnEnemies') renderBestiary();
+  if (chosen === 'tabBtnRecords') renderRecords($('recordsPanel'), save, { lang, t, fmtTime });
   for (const [tab, panel] of Object.entries(CODEX_TABS)) {
     $(tab).classList.toggle('active', tab === chosen);
     $(tab).setAttribute('aria-selected', String(tab === chosen));

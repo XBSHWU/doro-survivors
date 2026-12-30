@@ -2460,6 +2460,7 @@ export class DoroGame {
       weapons: this.player.weapons,
       victory: this.victoryTriggered,
       mapId: this.mapId,
+      charId: this.char.id,
     };
   }
 }

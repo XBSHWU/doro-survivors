@@ -2,8 +2,6 @@
 // DORO SURVIVORS 2.0 — Config: 6 Doros, 9 Weapons, 3 Maps, Bosses & Achievements
 // ============================================================
 
-export const STORAGE_KEY = 'doro_survivors_save_v2';
-
 export const I18N = {
   zh: {
     gameTitle: 'DORO 倖存者 2.0',
@@ -76,6 +74,19 @@ export const I18N = {
     tabAchievements: '成就獎勵',
     tabRecipes: '超武配方',
     tabEnemies: '敵人圖鑑',
+    tabRecords: '戰績',
+    selectMapShort: '戰場地圖',
+    recRuns: '出擊次數',
+    recWins: '通關次數',
+    recPlayTime: '遊玩時間',
+    recHours: '{h} 小時 {m} 分',
+    recTotalKills: '總擊殺',
+    recBursts: '全爆裂次數',
+    recDaily: '每日挑戰通關',
+    recChars: '各 Doro 的戰績',
+    recCharLine: '出擊 {runs} 次・通關 {wins} 次',
+    recNotYet: '還沒通關',
+    recNone: '還沒有紀錄',
     difficulty: '難度',
     buildNeeds: '進化需要：{list}',
     buildReady: '可以進化了！升級時選它',
@@ -194,6 +205,19 @@ export const I18N = {
     tabAchievements: 'Achievements',
     tabRecipes: 'Evo Recipes',
     tabEnemies: 'Enemies',
+    tabRecords: 'Records',
+    selectMapShort: 'Battlefields',
+    recRuns: 'Runs',
+    recWins: 'Wins',
+    recPlayTime: 'Time Played',
+    recHours: '{h} h {m} min',
+    recTotalKills: 'Total Kills',
+    recBursts: 'Full Bursts',
+    recDaily: 'Daily Wins',
+    recChars: 'Each Doro',
+    recCharLine: '{runs} runs • {wins} wins',
+    recNotYet: 'not won yet',
+    recNone: 'No record yet',
     difficulty: 'Difficulty',
     buildNeeds: 'To evolve: {list}',
     buildReady: 'Ready to evolve! Pick it at the next level-up',
@@ -629,6 +653,14 @@ export const ACHIEVEMENTS = [
   { id: 'colossus_killer', icon: '🧊', reward: 90, name: { zh: '破冰者', en: 'Icebreaker' }, desc: { zh: '在雪原擊敗「冰川巨像」', en: 'Defeat Glacier Colossus in the Frostlands' }, check: (s) => s.stats.bossesDefeated.includes('colossus') },
   { id: 'fever_lover', icon: '🍊', reward: 50, name: { zh: '橘子大富翁', en: 'Mandarin Tycoon' }, desc: { zh: '單局獲得 100 枚以上橘子幣', en: 'Earn 100+ Orange Coins in a single run' }, check: (s) => s.stats.maxCoinsRun >= 100 },
   { id: 'map_explorer', icon: '🗺️', reward: 90, name: { zh: '戰場巡禮者', en: 'Battlefield Explorer' }, desc: { zh: '在全部 3 張地圖都出擊過', en: 'Play at least once on all 3 maps' }, check: (s) => s.stats.mapsPlayed.length >= 3 },
+  { id: 'slayer_20000', icon: '☠️', reward: 200, name: { zh: '萊徹天災', en: 'Rapture Cataclysm' }, desc: { zh: '累計擊殺 20,000 隻萊徹', en: 'Slay 20,000 total Raptures' }, check: (s) => s.stats.totalKills >= 20000 },
+  { id: 'arsenal', icon: '🎇', reward: 150, name: { zh: '移動兵工廠', en: 'Walking Arsenal' }, desc: { zh: '單局進化 4 把超武', en: 'Evolve 4 weapons in a single run' }, check: (s) => s.records.bestEvolutions >= 4 },
+  { id: 'endless_10', icon: '♾️', reward: 200, name: { zh: '橘子永動機', en: 'Perpetual Mandarin' }, desc: { zh: '單局存活 10 分鐘（無盡模式）', en: 'Survive 10 minutes in one run (endless mode)' }, check: (s) => s.bestTime >= 600 },
+  { id: 'all_doros', icon: '👯', reward: 300, name: { zh: 'Doro 全員集合', en: 'Doro Reunion' }, desc: { zh: '用全部 6 位 Doro 各通關一次', en: 'Win once with each of the 6 Doros' }, check: (s) => Object.values(s.records.chars).every((c) => c.wins > 0) },
+  { id: 'daily_first', icon: '📅', reward: 80, name: { zh: '今日事今日畢', en: 'Done for Today' }, desc: { zh: '通關一次每日挑戰', en: 'Win a daily challenge' }, check: (s) => s.records.dailyWins >= 1 },
+  { id: 'daily_7', icon: '🗓️', reward: 300, name: { zh: '全勤獎', en: 'Perfect Attendance' }, desc: { zh: '在 7 個不同的日子通關每日挑戰', en: 'Win the daily challenge on 7 different days' }, check: (s) => s.records.dailyWins >= 7 },
+  { id: 'hard_clear', icon: '🔥', reward: 200, name: { zh: '不怕燙', en: 'Fireproof' }, desc: { zh: '在困難難度通關', en: 'Win on Hard' }, check: (s) => s.difficultiesWon.includes('hard') },
+  { id: 'nightmare_clear', icon: '😈', reward: 400, name: { zh: '惡夢裡的橘子', en: 'Mandarin of Nightmares' }, desc: { zh: '在惡夢難度通關', en: 'Win on Nightmare' }, check: (s) => s.difficultiesWon.includes('nightmare') },
 ];
 
 /** Enemies worth explaining in the codex, by map; `all` appear everywhere */
@@ -680,74 +712,3 @@ export const ENEMY_TYPES = {
     hp: 160000, endlessHp: 50000, speed: 80, damage: 34, radius: 58, xp: 500, color: '#ff006e', mass: 60, isBoss: true, isFinalBoss: true, bossPattern: 'queen',
   },
 };
-
-/** Start gentle for players whose device asks for less motion */
-function defaultSettings() {
-  const calm = !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-  return { music: 100, sfx: 100, shake: !calm, flash: !calm, damageNums: true };
-}
-
-function defaultSaveData() {
-  return {
-    coins: 0,
-    bestTime: 0,
-    bestKills: 0,
-    lang: 'zh',
-    muted: false,
-    settings: defaultSettings(),
-    customAvatar: null,
-    upgrades: { might: 0, maxHp: 0, speed: 0, xpGain: 0, rerolls: 0, revive: 0 },
-    claimedAchievements: [],
-    difficultiesWon: [],
-    daily: null, // best run of the last day played: { day, won, kills, time, paid }
-    stats: {
-      totalKills: 0,
-      totalBursts: 0,
-      totalEvolutions: 0,
-      maxCoinsRun: 0,
-      bossesDefeated: [],
-      mapsPlayed: [],
-    },
-  };
-}
-
-/** The save as stored right now, or null when it is missing or unreadable */
-export function readSaveData(key = STORAGE_KEY) {
-  const defaults = defaultSaveData();
-  try {
-    const raw = localStorage.getItem(key);
-    if (raw) {
-      const p = JSON.parse(raw);
-      return {
-        ...defaults,
-        ...p,
-        settings: { ...defaults.settings, ...(p.settings || {}) },
-        upgrades: { ...defaults.upgrades, ...(p.upgrades || {}) },
-        stats: {
-          ...defaults.stats,
-          ...(p.stats || {}),
-          bossesDefeated: Array.isArray(p.stats?.bossesDefeated) ? p.stats.bossesDefeated : [],
-          mapsPlayed: Array.isArray(p.stats?.mapsPlayed) ? p.stats.mapsPlayed : [],
-        },
-        claimedAchievements: Array.isArray(p.claimedAchievements) ? p.claimedAchievements : [],
-        difficultiesWon: Array.isArray(p.difficultiesWon) ? p.difficultiesWon : [],
-        daily: typeof p.daily?.day === 'string' ? p.daily : null,
-      };
-    }
-  } catch (_) {}
-  return null;
-}
-
-export function loadSaveData() {
-  // Migrate from v1 save if present
-  return readSaveData() || readSaveData('doro_survivors_save_v1') || defaultSaveData();
-}
-
-export function writeSaveData(data) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-    return true;
-  } catch (_) {
-    return false;
-  }
-}
