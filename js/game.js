@@ -1682,8 +1682,8 @@ export class DoroGame {
       this._freezeFrame(0.05);
       this._spawnGem(e.x, e.y, e.xp);
       const roll = Math.random();
-      if (roll < 0.2) this.pickups.push({ kind: 'heal', x: e.x + 12, y: e.y, bob: 0 });
-      else if (roll < 0.4) this.pickups.push({ kind: 'magnet', x: e.x + 12, y: e.y, bob: 0 });
+      if (roll < 0.24) this.pickups.push({ kind: 'heal', x: e.x + 12, y: e.y, bob: 0 });
+      else if (roll < 0.48) this.pickups.push({ kind: 'magnet', x: e.x + 12, y: e.y, bob: 0 });
       else this.pickups.push({ kind: 'chest', x: e.x + 12, y: e.y, bob: 0 });
     } else if (e.elite) {
       eliteKilled(this, e, hit);

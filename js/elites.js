@@ -34,7 +34,7 @@ const GOO = { every: 24, radius: 25, life: 5, max: 70, slow: 0.62 };
 const LANCE = { rest: 2.4, reach: 380, aim: 0.85, time: 0.5, speed: 650, winded: 1.4 };
 const STILL = 0.01;
 const CRY = { every: 4.2, warn: 0.9, radius: 200, lasts: 2.6, faster: 1.4, top: 170 };
-const REWARD = { chest: 0.5, gems: 8, levels: 0.6, coins: 4 };
+const REWARD = { chest: 0.5, gems: 8, levels: 0.4, coins: 4 };
 
 export function createElites() {
   return {
@@ -307,7 +307,7 @@ export function eliteKilled(game, e, hit) {
     game.pickups.push({ kind: 'chest', x: e.x, y: e.y, bob: 0 });
     return;
   }
-  // Worth most of a level at any time of the run
+  // Worth almost half a level at any time of the run
   const value = Math.max(e.xp, Math.round((game.player.xpToNext * REWARD.levels) / REWARD.gems));
   for (let i = 0; i < REWARD.gems; i++) {
     const a = (i / REWARD.gems) * TAU;
