@@ -10,6 +10,7 @@ const run=(g,s,f)=>{for(let i=0;i<Math.round(s*60);i++){g._update(F);f?.(i)}};
 const oneShot=(g,s)=>{g._update(F);for(const w of Object.values(g.player.weapons))w.cd=1e9;run(g,s)};
 
 t('banning a partner frees the slot kept for it',g=>{g.player.weapons={orange:{level:1,evolved:false,cd:0}};const partner=WEAPONS.orange.synergyPassive;const others=Object.keys(PASSIVES).filter(id=>id!==partner);g.player.passives=Object.fromEntries(others.slice(0,5).map(id=>[id,1]));const fresh=()=>new Set(Array.from({length:60},()=>g._generateUpgradeChoices(Infinity)).flat().filter(c=>c.kind==='passive'&&c.isNew).map(c=>c.id));const before=[...fresh()];g.banned.add('passive '+partner);const after=fresh();g.banned.clear();return all(eq(before,[partner]),eq([...after].sort(),others.slice(5).sort()))});
+t('a frame without time leaves every position a number',g=>{g.player.weapons={peel:{level:8,evolved:true,cd:0}};const e=still(g,20);e.mass=1;g._update(0);g._update(F);g._update(F);return all(eq(g.extra.peels.length>0,true),eq([...g.enemies,...g.extra.peels].every(o=>Number.isFinite(o.x+o.y)),true))});
 t('every tip names exactly what changes, in both languages',()=>{const out=[];
  const facts={peel:(a,b)=>[b.count-a.count||0,Math.round((b.damage/a.damage-1)*100),b.radius>a.radius&&b.reach>a.reach,Math.round((b.homeBonus/a.homeBonus-1)*100),b.cooldown<a.cooldown],
   battery:(a,b)=>[b.bolts-a.bolts,b.targets-a.targets,Math.round((b.damage/a.damage-1)*100),b.jump>a.jump,b.slow>a.slow,b.cooldown<a.cooldown]};

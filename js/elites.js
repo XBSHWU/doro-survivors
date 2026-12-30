@@ -291,6 +291,7 @@ export function eliteDamage(game, e, damage, weaponId, knockback, angle) {
 /** hit is missing when a bomb or a revive cleared the screen; nothing splits off then */
 export function eliteKilled(game, e, hit) {
   if (e.elite.lane) endDash(game, e, 'walk', 0);
+  game.elites.alive = game.elites.alive.filter((o) => o !== e);
   if (e.elite.trait === 'splitter' && hit?.weaponId) {
     const turn = Math.random() * TAU;
     for (let i = 0; i < SPLIT.count; i++) game.elites.births.push({ x: e.x, y: e.y, angle: turn + (i / SPLIT.count) * TAU });

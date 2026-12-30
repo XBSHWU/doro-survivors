@@ -193,8 +193,10 @@ function updatePeels(game, dt) {
       peel.x += (dx / dist - (dy / dist) * swing) * step;
       peel.y += (dy / dist + (dx / dist) * swing) * step;
     }
-    peel.vx = (peel.x - wasX) / dt;
-    peel.vy = (peel.y - wasY) / dt;
+    if (dt > 0) {
+      peel.vx = (peel.x - wasX) / dt;
+      peel.vy = (peel.y - wasY) / dt;
+    }
     if (peel.evolved && Math.random() < dt * 16) {
       const a = Math.random() * TAU;
       game._spawnParticle(peel.x + Math.cos(a) * peel.radius, peel.y + Math.sin(a) * peel.radius, -Math.sin(a) * 90, Math.cos(a) * 90, '#ffd166', 3, 0.3);

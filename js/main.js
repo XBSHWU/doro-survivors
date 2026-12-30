@@ -1318,7 +1318,9 @@ let chestSpace = false;
 window.addEventListener('keydown', (e) => {
   if (e.key !== ' ' || e.repeat) return;
   const chest = $('chestModal');
-  chestSpace = document.activeElement === chest.querySelector('.modal-card') && !chest.classList.contains('arming');
+  // Buttons answer Space themselves; after a click beside the card the focus is on the page
+  const free = [chest.querySelector('.modal-card'), document.body].includes(document.activeElement);
+  chestSpace = free && openDialogs[openDialogs.length - 1]?.id === 'chestModal' && !chest.classList.contains('arming');
 });
 window.addEventListener('keyup', (e) => {
   if (e.key !== ' ' || !chestSpace) return;

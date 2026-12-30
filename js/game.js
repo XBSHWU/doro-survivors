@@ -467,7 +467,7 @@ export class DoroGame {
     const active = this.state === 'playing';
     if (active) {
       this._watchFrameRate(elapsed);
-      this._advance(dt);
+      if (dt > 0) this._advance(dt);
     }
     if (this.state !== 'idle' && (active || this.needsRender)) {
       this.needsRender = false;
@@ -2038,8 +2038,8 @@ export class DoroGame {
     const pool = [];
     const passiveRoom = MAX_SLOTS - Object.keys(p.passives).length;
     const partners = this._missingPartners();
-    // There are more passives than slots: keep one free for every partner still missing,
-    // so whatever is offered here can still evolve
+    // There are more passives than slots: keep one free for every partner still missing, so
+    // whatever is offered here can still evolve, unless the player banned its partner
     const spare = passiveRoom > partners.size;
 
     for (const wid of this.getEvolvableWeapons()) pool.push({ kind: 'evolve', id: wid });
