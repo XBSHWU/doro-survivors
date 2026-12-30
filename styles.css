@@ -1315,6 +1315,7 @@ html, body {
 }
 
 .shop-coins {
+  white-space: nowrap;
   font-size: 18px;
   font-weight: 900;
   color: var(--gold);
@@ -1389,6 +1390,50 @@ html, body {
 .pause-card {
   width: min(360px, 92vw);
   text-align: center;
+}
+
+.pause-build {
+  display: grid;
+  gap: 6px;
+  max-height: 36vh;
+  margin: 10px 0 14px;
+  overflow-y: auto;
+  text-align: left;
+}
+
+.build-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.build-row.evolved {
+  background: rgba(255, 209, 102, 0.12);
+}
+
+.build-icon {
+  font-size: 20px;
+}
+
+@media (max-height: 480px) and (orientation: landscape) {
+  .pause-card {
+    width: min(640px, 92vw);
+    padding: 12px 20px;
+  }
+
+  .pause-build {
+    grid-template-columns: 1fr 1fr;
+    max-height: 30vh;
+    margin: 4px 0 8px;
+  }
+
+  .pause-card .modal-actions.vertical {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
 }
 
 .summary-card {

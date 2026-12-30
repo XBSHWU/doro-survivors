@@ -941,6 +941,28 @@ function openSummaryModal(summary, isVictory) {
   showDialog('summaryModal');
 }
 
+/** What is in hand, and what each weapon still needs to evolve */
+function renderPauseBuild() {
+  const { weapons, passives } = game.player;
+  $('pauseBuild').innerHTML = Object.entries(weapons).map(([id, { level, evolved }]) => {
+    const def = WEAPONS[id];
+    const partner = PASSIVES[def.synergyPassive];
+    const needs = [];
+    if (level < def.maxLevel) needs.push(`Lv ${level} → ${def.maxLevel}`);
+    if (!passives[def.synergyPassive]) needs.push(`${partner.icon} ${partner.name[lang]}`);
+    const note = needs.length ? t('buildNeeds').replace('{list}', needs.join(lang === 'zh' ? '、' : ', ')) : t('buildReady');
+    return `
+      <div class="build-row${evolved ? ' evolved' : ''}">
+        <span class="build-icon">${evolved ? def.evolvedIcon : def.icon}</span>
+        <div>
+          <div class="ach-name">${evolved ? `${def.evolvedName[lang]} ★` : def.name[lang]}</div>
+          ${evolved ? '' : `<div class="ach-desc">${note}</div>`}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
 function togglePause() {
   if (!$('settingsModal').classList.contains('hidden')) {
     closeSettings(); // Esc leaves settings first
@@ -948,6 +970,7 @@ function togglePause() {
   }
   if (game.state === 'playing') {
     game.pause();
+    renderPauseBuild();
     showDialog('pauseModal');
   } else if (game.state === 'paused') {
     hideDialog('pauseModal');
