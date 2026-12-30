@@ -75,6 +75,7 @@ export class DoroGame {
     this.pace = { time: 0, frames: 0, slowWindows: 0, before: 0, settled: false };
 
     this.keys = new Set();
+    this.stick = null; // { x, y } from a game controller
     this.pointer = { active: false, id: null, originX: 0, originY: 0, x: 0, y: 0, dx: 0, dy: 0 };
 
     this.resize();
@@ -516,6 +517,7 @@ export class DoroGame {
       ix = this.pointer.dx;
       iy = this.pointer.dy;
     }
+    if (ix === 0 && iy === 0 && this.stick) ({ x: ix, y: iy } = this.stick);
 
     const inputLen = Math.hypot(ix, iy);
     if (inputLen > 0.05) {

@@ -1685,6 +1685,12 @@ html, body {
   outline-offset: 3px;
 }
 
+/* Focus moved by a controller does not count as :focus-visible everywhere */
+.using-gamepad :is(button, input, [role="radio"]):focus {
+  outline: 3px solid var(--cyan);
+  outline-offset: 3px;
+}
+
 /* These take focus only so the keyboard starts in the right place */
 #gameCanvas:focus,
 .modal-card:focus {

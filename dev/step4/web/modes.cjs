@@ -11,7 +11,7 @@ await p.click('#btnStart');ok('normal rules all 1',await p.evaluate(()=>Object.v
 ok('win opens hard, said once',/困難/.test(await txt(p,'#summaryMode')),await txt(p,'#summaryMode'));ok('saved win',(await st(p)).difficultiesWon.join()==='normal');await p.screenshot({path:'md2.png'});
 await p.click('#btnSummaryTitle');await p.waitForTimeout(400);ok('hard open now',!(await cards(p))[1][0]);
 await p.focus('.difficulty-card[aria-checked="true"]');await p.keyboard.press('ArrowLeft');ok('arrow skips locked',(await cards(p))[1][1]==='true',await cards(p));
-await p.click('#btnStart');ok('hard rules',await p.evaluate(()=>__game.rules.enemyHp===1.4&&__game.rules.coins===1.5));
+await p.click('#btnStart');ok('hard rules',await p.evaluate(async()=>{const r=(await import('/js/modes.js')).DIFFICULTIES[1].rules;return Object.keys(r).length>3&&Object.entries(r).every(([k,v])=>__game.rules[k]===v)}));
 ok('hard enemy stats',await p.evaluate(()=>{__game._spawnEnemyAt('drone',99,0);const e=__game.enemies.at(-1);return e.hp>=24&&Number.isInteger(e.hp)&&Number.isInteger(e.damage)}));await win(p);await p.waitForTimeout(500);
 const s2=await st(p);ok('nightmare opened',/惡夢/.test(await txt(p,'#summaryMode'))&&s2.difficultiesWon.length===2,s2.difficultiesWon);ok('coins whole',Number.isInteger(s2.coins),s2.coins);ok('no errors',!p.errs.length,p.errs);await p.context().close();
 // old saves

@@ -20,6 +20,7 @@ import {
 import { sound } from './audio.js';
 import { drawDoro, drawTitleHeroScene, drawBurstCutIn, drawEnemy, getEnemySprite } from './sprites.js';
 import { CASTS } from './casts.js';
+import { setupGamepad } from './gamepad.js';
 import { DIFFICULTIES, DAILY_REWARD, dailyChallenge, dayKey, isUnlocked } from './modes.js';
 import { DoroGame } from './game.js';
 
@@ -1207,6 +1208,17 @@ applySettings();
 loadCustomAvatarFromSave();
 applyI18n();
 startTitleAnimation();
+
+// ==================== GAME CONTROLLER ====================
+setupGamepad({
+  game,
+  togglePause,
+  topScreen: () => {
+    const top = openDialogs[openDialogs.length - 1];
+    if (top) return $(top.id);
+    return $('titleScreen').classList.contains('hidden') ? null : $('titleScreen');
+  },
+});
 
 // ==================== OFFLINE PLAY ====================
 if ('serviceWorker' in navigator) {
