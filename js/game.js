@@ -59,7 +59,7 @@ const CORPSE_STYLES = {
 // Weapons grow much faster than a straight line, so ordinary enemies must too: without this
 // the screen stands empty from the third minute on. Measured with bots on all three maps.
 // Walking into a boss hurts, but leaves time to get away, and no single hit takes a healthy Doro down
-const BOSS_TOUCH = { damage: 0.7, safeTime: 1.3 };
+const BOSS_TOUCH = { damage: 0.85, safeTime: 1 };
 const HARDEST_HIT = 0.6; // share of max HP
 const CROWD = { from: 2.5, until: 5, damage: 0.75 };
 

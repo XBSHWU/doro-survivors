@@ -465,7 +465,7 @@ export const PASSIVES = {
   },
   core: {
     id: 'core',
-    icon: '⚡',
+    icon: '💠',
     maxLevel: 5,
     name: { zh: '伊甸充能核', en: 'Eden Core' },
     desc: { zh: '每級減少冷卻時間 9% 並加快爆裂充能', en: '-9% Cooldown & faster Burst charge' },
