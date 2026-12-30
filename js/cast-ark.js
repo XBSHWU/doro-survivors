@@ -2,7 +2,7 @@
 // DORO SURVIVORS 2.0 — Ark Neon District: speed and electricity
 // ============================================================
 
-import { claimFloor, holdFloor, releaseFloor } from './cast-tools.js';
+import { claimFloor, holdFloor, releaseFloor, onScreen, hurtByHazard, distToSegment } from './cast-tools.js';
 import { turnStep, drawGlow } from './sprites.js';
 import { sound } from './audio.js';
 
@@ -10,6 +10,10 @@ const TAU = Math.PI * 2;
 
 const LANE = { from: 0.8, warn: 1, every: 14, spread: 6, half: 31, slope: 0.12, aside: 26, beyond: 110 };
 const RIDERS = { count: 3, apart: 125, moreAt: [2.6, 4], entry: 60 };
+
+// side: how far each flies from the middle of the pair; weak: health the one left alone keeps
+const PYLON = { from: 1.3, share: 0.04, pairs: 3, side: 78, look: 70, turn: 1.5, past: 190, weak: 0.35 };
+const WIRE = { warm: 0.6, longest: 180, half: 14, stub: 0.35 };
 
 // ==================== RIDERS ====================
 function updateLane(game, dt) {
@@ -132,7 +136,200 @@ function drawLaneEdge(ctx, lane) {
   });
 }
 
+// ==================== PYLONS ====================
+/** The first pylon calls its partner, which finds the open pair here */
+function joinPair(game, e) {
+  const { pairs } = game.castState;
+  const open = pairs.find((pair) => !pair.b);
+  if (open) {
+    open.b = e;
+    e.own.pair = open;
+    return;
+  }
+  if (game.enemyRoom < 1) {
+    e.ownTravel = false;
+    return;
+  }
+  const p = game.player;
+  const heading = Math.atan2(p.y - e.y, p.x - e.x);
+  e.own.pair = { a: e, b: null, heading, warm: 0, seed: Math.random() * 100 };
+  pairs.push(e.own.pair);
+  game._spawnEnemyAt('pylon', e.x + Math.sin(heading) * PYLON.side * 2, e.y - Math.cos(heading) * PYLON.side * 2);
+}
+
+/** `lost` is gone: its partner goes on as a weak common enemy */
+function cutPair(game, pair, lost) {
+  const state = game.castState;
+  const left = lost === pair.a ? pair.b : pair.a;
+  state.pairs = state.pairs.filter((o) => o !== pair);
+  left.own.pair = null;
+  left.ownTravel = false;
+  left.hp = Math.min(left.hp, Math.ceil(left.maxHp * PYLON.weak));
+  if (pair.warm < WIRE.warm) return;
+  state.cuts.push({ from: left, angle: Math.atan2(lost.y - left.y, lost.x - left.x), seed: pair.seed, t: 0 });
+  sound.playTone(1300, 0.16, 'square', 0.05, 160);
+}
+
+const isFrozen = ({ a, b }) => a.freezeTimer > 0 || b.freezeTimer > 0;
+
+function updatePairs(game, dt) {
+  const state = game.castState;
+  const p = game.player;
+  for (const pair of [...state.pairs]) {
+    const { a, b } = pair;
+    const lost = [a, b].find((e) => !game.enemies.includes(e));
+    if (lost) {
+      cutPair(game, pair, lost);
+      continue;
+    }
+    if (isFrozen(pair)) {
+      pair.warm = Math.min(0, pair.warm);
+      continue;
+    }
+    steerPair(game, pair, dt);
+    if (pair.warm < WIRE.warm) {
+      // Off screen it would be hot on arrival, without a warning
+      if (onScreen(game, a.x, a.y) || onScreen(game, b.x, b.y)) pair.warm += dt;
+    } else if (Math.hypot(b.x - a.x, b.y - a.y) <= WIRE.longest && distToSegment(p.x, p.y, a.x, a.y, b.x, b.y) < WIRE.half) {
+      hurtByHazard(game, a.damage);
+    }
+  }
+  for (const cut of state.cuts) cut.t += dt;
+  state.cuts = state.cuts.filter((cut) => cut.t < WIRE.stub);
+}
+
+/** Flies through Doro's place and a little past it, then turns round */
+function steerPair(game, pair, dt) {
+  const { a, b } = pair;
+  const p = game.player;
+  const dx = p.x - (a.x + b.x) / 2;
+  const dy = p.y - (a.y + b.y) / 2;
+  const dist = Math.hypot(dx, dy);
+  if (dist > Math.max(game.width, game.height) * 0.56 + 500) {
+    // Too far behind: both come back together, side by side as they were
+    const angle = Math.random() * TAU;
+    const reach = game._offscreenDist();
+    for (const e of [a, b]) {
+      e.x += dx + Math.cos(angle) * reach;
+      e.y += dy + Math.sin(angle) * reach;
+    }
+    pair.heading = angle + Math.PI;
+    pair.warm = 0;
+    return;
+  }
+  const off = Math.atan2(dy, dx) - pair.heading;
+  const turn = Math.atan2(Math.sin(off), Math.cos(off));
+  if (dist > PYLON.past || (dist > 50 && Math.abs(turn) < Math.PI / 2)) {
+    pair.heading += Math.max(-PYLON.turn * dt, Math.min(PYLON.turn * dt, turn));
+  }
+}
+
+function movePylon(e, { dx, dy, dist, slowMult }) {
+  const { pair } = e.own;
+  if (!pair) {
+    e.vx = (dx / dist) * e.speed * slowMult;
+    e.vy = (dy / dist) * e.speed * slowMult;
+    return;
+  }
+  e.vx = 0;
+  e.vy = 0;
+  if (isFrozen(pair)) return; // waits for its partner
+  const { a, b } = pair;
+  const c = Math.cos(pair.heading);
+  const s = Math.sin(pair.heading);
+  const side = e === a ? -PYLON.side : PYLON.side;
+  const toX = (a.x + b.x) / 2 + c * PYLON.look + s * side - e.x;
+  const toY = (a.y + b.y) / 2 + s * PYLON.look - c * side - e.y;
+  const d = Math.hypot(toX, toY) || 1;
+  const speed = e.speed * (a.slowTimer > 0 || b.slowTimer > 0 ? 0.55 : slowMult);
+  e.vx = (toX / d) * speed;
+  e.vy = (toY / d) * speed;
+}
+
+/** Repeatable noise in -1..1 */
+const noise = (n) => ((Math.abs(Math.sin(n * 127.1) * 43758.5453) % 1) * 2) - 1;
+
+function boltPath(ctx, ax, ay, bx, by, seed, swing) {
+  const len = Math.hypot(bx - ax, by - ay) || 1;
+  const n = Math.max(3, Math.round(len / 17));
+  const nx = -(by - ay) / len;
+  const ny = (bx - ax) / len;
+  ctx.beginPath();
+  ctx.moveTo(ax, ay);
+  for (let i = 1; i < n; i++) {
+    const side = (i % 2 ? 1 : -1) * swing * (0.55 + 0.45 * Math.abs(noise(seed + i * 3.7)));
+    const at = (i + noise(seed + i) * 0.2) / n;
+    ctx.lineTo(ax + (bx - ax) * at + nx * side, ay + (by - ay) * at + ny * side);
+  }
+  ctx.lineTo(bx, by);
+}
+
+function strokeBolt(ctx, a, b, seed, swing, strands) {
+  boltPath(ctx, a.x, a.y, b.x, b.y, seed, swing);
+  for (const [w, color] of strands) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = w;
+    ctx.stroke();
+  }
+}
+
+function drawWire(ctx, game, pair) {
+  const { a, b } = pair;
+  if (pair.warm < WIRE.warm) {
+    ctx.strokeStyle = 'rgba(255, 150, 175, 0.75)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([3, 9]);
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    ctx.setLineDash([]);
+    return;
+  }
+  const seed = pair.seed + Math.floor(game.time * 14);
+  ctx.lineJoin = 'miter';
+  strokeBolt(ctx, a, b, seed, 7, [[15, 'rgba(255, 10, 84, 0.25)'], [8, 'rgba(255, 10, 84, 0.65)'], [3, '#ffffff']]);
+  strokeBolt(ctx, a, b, seed + 40, 13, [[1.3, 'rgba(255, 170, 195, 0.9)']]);
+}
+
+/** Its shadow on the road, so it reads as hanging in the air */
+function drawWireShadow(ctx, { a, b, warm }) {
+  if (warm < WIRE.warm) return;
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+  ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(a.x, a.y + 26); ctx.lineTo(b.x, b.y + 26); ctx.stroke();
+}
+
+/** What is left of a cut wire fizzles out */
+function drawCut(ctx, game, { from, angle, seed, t }) {
+  const len = 55 * (1 - t / WIRE.stub);
+  const end = { x: from.x + Math.cos(angle) * len, y: from.y + Math.sin(angle) * len + 40 * t };
+  strokeBolt(ctx, from, end, seed + Math.floor(game.time * 20), 6, [[6, 'rgba(255, 10, 84, 0.45)'], [2, '#ffd6e0']]);
+}
+
 // ==================== PICTURES ====================
+/** Two ribbed spikes held apart by a bare core, which is where the wire hangs. live: joined to a partner */
+function paintPylon(ctx, r, flash, { bob, live }) {
+  ctx.fillStyle = flash ? '#ffffff' : '#26153a';
+  ctx.strokeStyle = flash ? '#ff99cc' : (live ? '#ff3d8b' : '#c94070');
+  ctx.lineWidth = 2;
+  ctx.lineJoin = 'round';
+  for (const s of [-1, 1]) {
+    ctx.beginPath();
+    for (const [x, y] of SPIKE) ctx.lineTo(x * r, s * r * (0.36 + bob * 0.06 + y));
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  if (live) drawGlow(ctx, 0, 0, r * 1.25, '#ff0a54');
+  ctx.fillStyle = live ? '#ff0a54' : '#4a2036';
+  ctx.strokeStyle = live ? '#ffd6e0' : '#8d2547';
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.34, 0, TAU); ctx.fill(); ctx.stroke();
+  if (!live) return;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.15, 0, TAU); ctx.fill();
+}
+
+const SPIKE = [
+  [-0.42, 0], [0.42, 0], [0.86, 0.2], [0.36, 0.4], [0.62, 0.56], [0.22, 0.72],
+  [0, 1.16], [-0.22, 0.72], [-0.62, 0.56], [-0.36, 0.4], [-0.86, 0.2],
+];
+
 const STREAKS = [[-0.35, 1.7, 2.6, 2.4, 0.85], [0.15, 1.9, 1.7, 2, 0.55], [0.62, 1.75, 3.2, 2.4, 0.7]]; // y, from, length, width, alpha
 const BIKE = [
   [-1.62, -0.92], [-0.72, -0.38], [-0.12, -0.3], [0.3, -0.82], [0.82, -0.72], [1.5, -0.14],
@@ -212,6 +409,7 @@ function clearHazards(game) {
   state.lane = null;
   state.laneTimer = Math.max(state.laneTimer, 6);
   for (const e of game.enemies) if (e.type === 'rider') e.own.left = 0;
+  for (const pair of state.pairs) pair.warm = Math.min(pair.warm, -4);
 }
 
 // ==================== CAST ====================
@@ -220,6 +418,7 @@ export const arkCast = {
 
   types: {
     rider: { hp: 60, speed: 480, damage: 15, radius: 18, xp: 8, mass: 2, tip: 'tipRider', ownTravel: true },
+    pylon: { hp: 50, speed: 98, damage: 13, radius: 17, xp: 7, mass: 2, tip: 'tipPylon', ownTravel: true },
   },
 
   painters: {
@@ -233,34 +432,55 @@ export const arkCast = {
       },
       paint: paintRider,
     },
+    pylon: {
+      reach: 1.7,
+      pose(e, time) {
+        const live = !!e.own?.pair && !(e.freezeTimer > 0);
+        const [frame, turn] = turnStep(time * 3 + (e.seed || 0), 8);
+        return [`${live}|${frame}`, { live, bob: Math.sin(turn) }];
+      },
+      paint: paintPylon,
+    },
   },
 
-  create: () => ({ lane: null, laneTimer: 0 }),
+  create: () => ({ lane: null, laneTimer: 0, pairs: [], cuts: [] }),
+
+  pick(minute, endless, game) {
+    return minute >= PYLON.from && Math.random() < PYLON.share && game.enemyRoom >= 2
+      && game.castState.pairs.length < PYLON.pairs ? 'pylon' : null;
+  },
 
   spawned(game, e) {
     if (e.type === 'rider') Object.assign(e.own, { c: 1, s: 0, left: 0 }); // sendRiders sets the way
+    else if (e.type === 'pylon') joinPair(game, e);
   },
 
   update(game, dt) {
     removeGoneRiders(game);
     updateLane(game, dt);
+    updatePairs(game, dt);
   },
 
   move(game, e, dt, to) {
     if (e.type === 'rider') moveRider(e, dt, to);
+    else if (e.type === 'pylon') movePylon(e, to);
   },
 
   killed(game, e) {
-    if (e.isFinalBoss) clearHazards(game);
+    if (e.own?.pair) cutPair(game, e.own.pair, e);
+    else if (e.isFinalBoss) clearHazards(game);
   },
 
   drawFloor(ctx, game) {
-    const { lane } = game.castState;
+    const { lane, pairs } = game.castState;
     if (lane) drawLaneFloor(ctx, lane);
+    for (const pair of pairs) drawWireShadow(ctx, pair);
   },
 
   drawOver(ctx, game) {
-    const { lane } = game.castState;
+    const { lane, pairs, cuts } = game.castState;
     if (lane) drawLaneEdge(ctx, lane);
+    for (const pair of pairs) drawWire(ctx, game, pair);
+    for (const cut of cuts) drawCut(ctx, game, cut);
   },
 };
