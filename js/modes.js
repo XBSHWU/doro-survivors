@@ -10,7 +10,7 @@ export const NORMAL_RULES = {
   might: 1, moveSpeed: 1, maxHp: 1, burstRate: 1, xp: 1, coins: 1,
 };
 
-// Measured with bots on all three maps: Hard is won about 6 times in 10 with half the shop
+// Measured with bots on all three maps: Hard is won about 7 times in 10 with half the shop
 // bought, Nightmare about 4 in 10 with all of it
 /** Each level opens once the one before it has been won */
 export const DIFFICULTIES = [
