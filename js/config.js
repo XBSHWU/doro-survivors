@@ -72,7 +72,7 @@ export const I18N = {
     buy: '強化',
     maxed: '已滿級',
     codexTitle: '成就與圖鑑',
-    codexSub: '解鎖成就領取橘子幣獎勵，並查看超武進化配方',
+    codexSub: '領取成就獎勵，查看超武進化配方和敵人弱點',
     tabAchievements: '成就獎勵',
     tabRecipes: '超武配方',
     tabEnemies: '敵人圖鑑',
@@ -190,7 +190,7 @@ export const I18N = {
     buy: 'Upgrade',
     maxed: 'MAX',
     codexTitle: 'Codex & Achievements',
-    codexSub: 'Claim Orange Coins from achievements & view Super Weapon recipes',
+    codexSub: 'Claim achievement coins, find Super Weapon recipes and learn how each enemy fights',
     tabAchievements: 'Achievements',
     tabRecipes: 'Evo Recipes',
     tabEnemies: 'Enemies',
@@ -280,7 +280,7 @@ export const CHARACTERS = [
     },
     startWeapon: 'orange',
     color: '#ff6eb4',
-    stats: { maxHp: 115, speed: 205, might: 1.05, cooldown: 1.0, area: 1.0, magnet: 98, burstRate: 1.15, critBonus: 0 },
+    stats: { maxHp: 125, speed: 205, might: 1.1, cooldown: 0.95, area: 1.05, magnet: 98, burstRate: 1.15, critBonus: 0.02 },
   },
   {
     id: 'eden',
@@ -323,8 +323,8 @@ export const CHARACTERS = [
     name: { zh: '紅蓮 Doro', en: 'Scarlet Doro' },
     title: { zh: '醉酒劍豪', en: 'Drunken Blademaster' },
     desc: {
-      zh: '戴著大斗笠的劍術達人！自帶「紅蓮妖刀斬」，暴擊率 +16%、傷害 +15%。',
-      en: 'Straw-hat swordmaster! Starts with Scarlet Katana, +16% Crit & +15% Might.',
+      zh: '戴著大斗笠的劍術達人！自帶「紅蓮妖刀斬」，暴擊率 +16%、傷害 +18%。',
+      en: 'Straw-hat swordmaster! Starts with Scarlet Katana, +16% Crit & +18% Might.',
     },
     burst: {
       name: { zh: '居合連斬', en: 'Iaido Flurry' },
@@ -332,7 +332,7 @@ export const CHARACTERS = [
     },
     startWeapon: 'katana',
     color: '#ff3864',
-    stats: { maxHp: 105, speed: 218, might: 1.15, cooldown: 0.92, area: 1.1, magnet: 95, burstRate: 1.05, critBonus: 0.16 },
+    stats: { maxHp: 125, speed: 218, might: 1.18, cooldown: 0.92, area: 1.1, magnet: 95, burstRate: 1.05, critBonus: 0.16 },
   },
   {
     id: 'snowwhite',
