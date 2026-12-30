@@ -47,6 +47,16 @@ const CORPSE_STYLES = {
   beam: 'shatter', meteor: 'shatter',
 };
 
+// Weapons grow much faster than a straight line, so ordinary enemies must too: without this
+// the screen stands empty from the third minute on. Measured with bots on all three maps.
+const CROWD = { from: 2.5, until: 5, damage: 0.75 };
+
+/** How much more health ordinary enemies have, on top of the steady growth everyone gets */
+function crowdHp(minute) {
+  const late = Math.max(0, Math.min(minute, CROWD.until) - CROWD.from);
+  return 1.5 * late + 6 * late * late;
+}
+
 export class DoroGame {
   constructor(canvas, callbacks = {}) {
     this.canvas = canvas;
@@ -709,8 +719,9 @@ export class DoroGame {
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0 && this.enemies.length < MAX_ENEMIES) {
       const minute = t / 60;
-      this.spawnTimer = Math.max(0.16, 0.82 - minute * 0.11) / this.rules.spawnRate;
-      const batch = Math.min(this.endless ? 12 : 6, 1 + Math.floor(minute * 0.95));
+      const early = 1 + 0.8 * Math.max(0, 1 - minute / 2); // a lively start
+      this.spawnTimer = Math.max(0.16, 0.82 - minute * 0.11) / early / this.rules.spawnRate;
+      const batch = Math.min(this.endless ? 12 : 9, 1 + Math.floor(minute * 0.95 + 0.7 * Math.max(0, minute - 1.5)));
       for (let i = 0; i < batch; i++) {
         if (this.enemies.length >= MAX_ENEMIES) break;
         this._spawnEnemy(this._pickEnemyType(minute));
@@ -836,7 +847,8 @@ export class DoroGame {
     const minute = this.time / 60;
     // Endless compounds every minute, so even a finished build is overrun in the end
     const endlessMin = this.endless ? (this.time - this.endlessFrom) / 60 : 0;
-    const hpScale = (1 + minute * 0.34) * (def.isBoss ? 1.25 : 1.6) ** endlessMin;
+    const common = !def.isBoss && !def.isThief;
+    const hpScale = (1 + minute * 0.34 + (common ? crowdHp(minute) : 0)) * (def.isBoss ? 1.25 : 1.6) ** endlessMin;
     const baseHp = (this.endless && def.endlessHp) || def.hp;
     const maxHp = Math.round(baseHp * hpScale * this.rules.enemyHp);
 
@@ -850,7 +862,7 @@ export class DoroGame {
       hp: maxHp,
       maxHp,
       speed: def.speed * (1 + Math.min(0.45, minute * 0.045) + Math.min(0.5, endlessMin * 0.06)) * this.rules.enemySpeed,
-      damage: Math.round(def.damage * (1 + minute * 0.12) * 1.12 ** endlessMin * this.rules.enemyDamage),
+      damage: Math.round(def.damage * (1 + minute * 0.12) * 1.12 ** endlessMin * (def.isBoss ? 1 : CROWD.damage) * this.rules.enemyDamage),
       radius: def.radius,
       xp: def.xp,
       mass: def.mass,
