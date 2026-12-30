@@ -290,6 +290,18 @@ class SoundEngine {
     }
   }
 
+  /** A short horn call: an elite is near */
+  playEliteArrival() {
+    [196, 293.66, 392].forEach((f, i) => this.playTone(f, i === 2 ? 0.45 : 0.16, 'sawtooth', 0.06, f, i * 0.13));
+    this.playTone(98, 0.6, 'triangle', 0.1, 73, 0.26);
+  }
+
+  /** Rises until the dash comes */
+  playLanceWarning() {
+    this.playTone(300, 0.75, 'sawtooth', 0.07, 1150);
+    this.playTone(150, 0.75, 'square', 0.04, 575);
+  }
+
   /** A new run starts the tune from the top; after a pause it carries on */
   newTune(map) {
     this.tune = map;

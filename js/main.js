@@ -21,6 +21,7 @@ import { addToRecords, renderRecords } from './records.js';
 import { sound } from './audio.js';
 import { drawDoro, drawTitleHeroScene, drawBurstCutIn, drawEnemy, getEnemySprite } from './sprites.js';
 import { CASTS } from './casts.js';
+import { drawElitePortrait } from './elites.js';
 import { setupGamepad } from './gamepad.js';
 import { DIFFICULTIES, DAILY_REWARD, dailyChallenge, dayKey, isUnlocked } from './modes.js';
 import { DoroGame } from './game.js';
@@ -857,14 +858,14 @@ const PORTRAIT = 60;
 function renderBestiary() {
   const panel = $('enemiesPanel');
   panel.innerHTML = '';
-  for (const map of [...MAPS, null]) {
-    const types = map ? CASTS[map.id].types : ENEMY_TYPES;
+  for (const map of [...MAPS, { id: 'all' }, { id: 'elites' }]) {
+    const types = CASTS[map.id]?.types || ENEMY_TYPES;
     const title = document.createElement('h3');
     title.className = 'codex-map';
-    title.textContent = map ? `${map.icon} ${map.name[lang]}` : t('allMaps');
+    title.textContent = map.name ? `${map.icon} ${map.name[lang]}` : t(map.id === 'all' ? 'allMaps' : 'elites');
     panel.appendChild(title);
 
-    for (const { type, name, hint, look } of BESTIARY[map ? map.id : 'all']) {
+    for (const { type, name, hint, look } of BESTIARY[map.id]) {
       const row = document.createElement('div');
       row.className = 'enemy-row';
       row.innerHTML = `
@@ -882,7 +883,8 @@ function renderBestiary() {
       ctx.translate(PORTRAIT, PORTRAIT);
       const zoom = PORTRAIT / getEnemySprite(enemy).half;
       ctx.scale(zoom, zoom);
-      drawEnemy(ctx, enemy, 0);
+      if (enemy.elite) drawElitePortrait(ctx, enemy);
+      else drawEnemy(ctx, enemy, 0);
       panel.appendChild(row);
     }
   }

@@ -115,7 +115,7 @@ function healAround(game, healer) {
   let left = PULSE.targets;
   for (const e of game.enemies) {
     if (left === 0) break;
-    if (e.isBoss || e.harmless || e.type === 'pollinator' || e.hp >= e.maxHp) continue;
+    if (e.isBoss || e.elite || e.harmless || e.type === 'pollinator' || e.hp >= e.maxHp) continue;
     if (Math.hypot(e.x - healer.x, e.y - healer.y) > PULSE.radius) continue;
     e.hp = Math.min(e.maxHp, e.hp + e.maxHp * PULSE.share);
     links.push({ from: healer, to: e, t: 0 });

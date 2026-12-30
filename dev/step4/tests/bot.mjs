@@ -20,7 +20,7 @@ const t0=Date.now(),dt=1/30;let n=Math.floor(Math.random()*18);
 while(Date.now()-t0<secs*1000){const char=cfg.CHARACTERS[n%6].id,map=cfg.MAPS[Math.floor(n/6)%3].id;n++;let pend=null,ev=null,phases=[];const queens=[];
  const g=new DoroGame({getContext:noc,addEventListener(){}},{onLevelUp:c=>pend=c,onVictory:()=>ev='won',onGameOver:()=>ev='died',onBanner:k=>{if(/queenPhase/.test(k)){const q=queens.findLast(q=>!q.end);q&&q.ph.push(+(g.time-q.t).toFixed(1))}},onRunEvent:(t,x)=>{if(t==='bossKilled'&&x==='queen'){const q=queens.find(q=>!q.end&&!g.enemies.includes(q.e));if(q)q.end=g.time}}});
  const sp=g._spawnEnemyAt.bind(g);g._spawnEnemyAt=(ty,...a)=>{sp(ty,...a);if(ty==='queen'){const e=g.enemies.at(-1);queens.push({e,t:g.time,ph:[],hp:e.maxHp,endless:g.endless})}};
- let hurt=0;const dp=g._damagePlayer.bind(g);g._damagePlayer=a=>{const h=g.player.hp;dp(a);if(queens.some(q=>!q.end)&&g.player.hp<h)hurt+=h-g.player.hp};
+ let hurt=0;const dp=g._damagePlayer.bind(g);g._damagePlayer=(a,...r)=>{const h=g.player.hp;dp(a,...r);if(queens.some(q=>!q.end)&&g.player.hp<h)hurt+=h-g.player.hp};
  g.startRun(char,map,META[meta]);let end='timeout';
  for(let f=0;g.time<(endless?900:500)&&f<4e4;f++){if(f%15===0){if(Math.random()<.35){const a=Math.random()*6.283;g.pointer.active=true;g.pointer.dx=Math.cos(a);g.pointer.dy=Math.sin(a)}else steer(g)}
   if(g.player.burstCharge>=100)g.tryTriggerFullBurst();g._update(dt);
