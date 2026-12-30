@@ -3,14 +3,17 @@
 // ============================================================
 
 import { onScreen } from './cast-tools.js';
-import { turnStep } from './sprites.js';
+import { cachedSprite, stamp, turnStep } from './sprites.js';
 import { sound } from './audio.js';
 import { COLORS, poly, line, paintHeart } from './cast-snow-boss.js';
 
 const TAU = Math.PI * 2;
-const { body: BODY, edge: EDGE, frost: FROST } = COLORS;
+const { body: BODY, edge: EDGE, frost: FROST, danger: DANGER } = COLORS;
 
 const SHELL = { from: 0.8, share: 0.14, ice: 0.58, shatter: 240 };
+const SKATER = { from: 1.3, share: 0.08 };
+const SKATE = { aim: 0.5, lock: 0.12, top: 420, turn: 1.25, drag: 0.62, stop: 95, push: 0.22 };
+const TRAIL = { every: 0.06, life: 0.7, max: 140, half: 9 };
 
 // ==================== ICE SHELL ====================
 // The ice is the outer part of its health bar, so weapons get full credit for breaking it
@@ -24,6 +27,99 @@ function breakIce(game, e) {
   game._burstParticles(e.x, e.y, 7, 70, 4, 0.4, ['#ffffff', FROST]);
   game.effects.ring(e.x, e.y, e.radius * 1.9, FROST, 0.3, 4);
   sound.playNoise(0.1, 0.05, 3200);
+}
+
+// ==================== SKATER ====================
+/** Stands and aims, pushes off, then steers too weakly to follow: it slides past in a curve */
+function moveSkater(game, e, dt, { dx, dy, slowMult }) {
+  const own = e.own;
+  // The engine skips `move` while it is frozen or recycled, so a gap in time means it lost its run
+  const thrown = game.time - own.seen > dt * 1.5 || game.burst?.flung?.some((f) => f.e === e);
+  own.seen = game.time;
+  if (thrown) startAim(own);
+
+  const want = Math.atan2(dy, dx);
+  if (own.speed === 0) {
+    e.vx = e.vy = 0;
+    if (own.aim > SKATE.lock) own.angle = want; // the last moment is fixed, so sidestepping works
+    own.aim -= dt * slowMult;
+    if (own.aim > 0) return;
+    own.speed = Math.min(e.speed, SKATE.top);
+    own.slide = 0;
+    return;
+  }
+  const off = Math.atan2(Math.sin(want - own.angle), Math.cos(want - own.angle));
+  const turn = SKATE.turn * dt;
+  own.angle += Math.max(-turn, Math.min(turn, off));
+  own.slide += dt;
+  own.speed *= Math.exp(-SKATE.drag * dt);
+  e.vx = Math.cos(own.angle) * own.speed * slowMult;
+  e.vy = Math.sin(own.angle) * own.speed * slowMult;
+  leaveTrail(game, e, dt);
+  if (own.speed < SKATE.stop) startAim(own);
+}
+
+function startAim(own) {
+  own.speed = 0;
+  own.aim = SKATE.aim;
+  own.mark = null;
+}
+
+/** Grooves in the ice, only for the eye */
+function leaveTrail(game, e, dt) {
+  const { trail } = game.castState;
+  const own = e.own;
+  own.next -= dt;
+  if (own.next > 0) return;
+  own.next = TRAIL.every;
+  if (!onScreen(game, e.x, e.y, -40)) { own.mark = null; return; }
+  const mark = { x: e.x, y: e.y, sx: -Math.sin(own.angle) * TRAIL.half, sy: Math.cos(own.angle) * TRAIL.half };
+  if (own.mark) trail.push({ a: own.mark, b: mark, t: 0 });
+  own.mark = mark;
+  if (trail.length > TRAIL.max) trail.shift();
+}
+
+function updateTrail(game, dt) {
+  const { trail } = game.castState;
+  for (const s of trail) s.t += dt;
+  while (trail.length && trail[0].t >= TRAIL.life) trail.shift(); // oldest first
+}
+
+const FADES = 4;
+
+function drawTrail(ctx, trail) {
+  if (!trail.length) return;
+  for (let f = 0; f < FADES; f++) {
+    ctx.beginPath();
+    for (const { a, b, t } of trail) {
+      if (Math.floor((t / TRAIL.life) * FADES) !== f) continue;
+      for (const s of [-1, 1]) {
+        ctx.moveTo(a.x + a.sx * s, a.y + a.sy * s);
+        ctx.lineTo(b.x + b.sx * s, b.y + b.sy * s);
+      }
+    }
+    ctx.strokeStyle = `rgba(200, 234, 255, ${0.7 * (1 - f / FADES)})`;
+    ctx.lineWidth = 2.4 - f * 0.4;
+    ctx.stroke();
+  }
+}
+
+/** Three arrowheads light up one by one, then it goes */
+function drawAim(ctx, e) {
+  const lit = Math.min(3, 1 + Math.floor((1 - e.own.aim / SKATE.aim) * 3));
+  const [step, angle] = turnStep(e.own.angle, 48);
+  stamp(ctx, cachedSprite(`skaterAim|${lit}|${step}`, 62, (c) => {
+    c.rotate(angle);
+    c.lineCap = c.lineJoin = 'round';
+    for (let i = 0; i < lit; i++) {
+      const d = 29 + i * 11;
+      for (const [w, color] of [[6.5, '#0c1730'], [3.4, lit === 3 ? '#ffffff' : DANGER]]) {
+        c.strokeStyle = color;
+        c.lineWidth = w;
+        line(c, [[d, -7], [d + 7, 0], [d, 7]]);
+      }
+    }
+  }), e.x, e.y);
 }
 
 // ==================== PICTURES ====================
@@ -110,12 +206,60 @@ function paintBlock(ctx, r, flash, cracked) {
   poly(ctx, [[0.5, -0.84], [0.72, -0.98], [0.76, -0.72]], r); ctx.fill();
 }
 
+// [x, y, turn] of each runner
+const BLADES = {
+  aim: [[0.12, -0.74, 0.42], [0.12, 0.74, -0.42]],
+  push: [[0.34, -0.6, -0.05], [-0.38, 0.66, -0.75]],
+  glide: [[0.28, -0.76, -0.1], [-0.3, 0.8, -0.3]],
+};
+const SKATER_POSES = Object.keys(BLADES);
+const SKATER_TURNS = 24;
+
+/** Seen from above, turned to where it heads */
+function paintSkater(ctx, r, flash, { pose, angle }) {
+  const squat = pose === 'aim' ? 0.86 : 1.08;
+  ctx.rotate(angle);
+  ctx.lineJoin = ctx.lineCap = 'round';
+  ctx.strokeStyle = EDGE;
+  ctx.lineWidth = 2.6;
+  for (const [x, y] of BLADES[pose]) line(ctx, [[-0.1, y * 0.2], [x * 0.35 - 0.14, y * 0.68], [x, y]], r);
+  // Long runners with hooked tips
+  BLADES[pose].forEach(([x, y, turn], i) => {
+    const out = i ? 1 : -1;
+    ctx.save();
+    ctx.translate(x * r, y * r);
+    ctx.rotate(turn);
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#7cc8ff';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-0.78 * r, 0);
+    ctx.quadraticCurveTo(0.1 * r, out * 0.36 * r, 0.92 * r, -out * 0.2 * r);
+    ctx.quadraticCurveTo(0.1 * r, out * 0.02 * r, -0.78 * r, 0);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  });
+  ctx.fillStyle = flash ? '#ffffff' : BODY;
+  ctx.strokeStyle = EDGE;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0.84 * squat * r, 0);
+  ctx.quadraticCurveTo(0.2 * r, -0.5 * r, -0.5 * r, -0.24 * r);
+  ctx.lineTo(-0.98 * squat * r, 0);
+  ctx.lineTo(-0.5 * r, 0.24 * r);
+  ctx.quadraticCurveTo(0.2 * r, 0.5 * r, 0.84 * squat * r, 0);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  paintHeart(ctx, 0.12 * r, 0, r * 0.21, pose === 'aim' ? 13 : 8);
+}
+
 // ==================== CAST ====================
 export const snowCast = {
   boss: 'chatterbox',
 
   types: {
     iceShell: { hp: 112, speed: 50, damage: 15, radius: 21, xp: 9, mass: 2.8, tip: 'tipShell' },
+    // speed: at the push, it fades while it slides
+    skater: { hp: 50, speed: 325, damage: 13, radius: 16, xp: 8, mass: 1.2, tip: 'tipSkater' },
   },
 
   painters: {
@@ -130,19 +274,41 @@ export const snowCast = {
       },
       paint: paintIceShell,
     },
+    skater: {
+      reach: 1.6,
+      pose(e) {
+        const own = e.own;
+        const pose = own?.speed === 0 ? 0 : (own?.slide < SKATE.push ? 1 : 2);
+        const [turn, angle] = turnStep(own?.angle || 0, SKATER_TURNS);
+        return [pose * SKATER_TURNS + turn, { pose: SKATER_POSES[pose], angle }];
+      },
+      paint: paintSkater,
+    },
   },
+
+  create: () => ({ trail: [] }),
 
   pick(minute) {
     const r = Math.random();
     if (minute >= SHELL.from && r < SHELL.share) return 'iceShell';
+    if (minute >= SKATER.from && r > 1 - SKATER.share) return 'skater';
     return null;
   },
 
   spawned(game, e) {
     if (e.type === 'iceShell') Object.assign(e.own, { core: Math.round(e.maxHp * (1 - SHELL.ice)), bare: false });
+    else if (e.type === 'skater') {
+      Object.assign(e.own, { angle: 0, slide: 0, next: 0, seen: game.time });
+      startAim(e.own);
+    }
+  },
+
+  update(game, dt) {
+    updateTrail(game, dt);
   },
 
   move(game, e, dt, to) {
+    if (e.type === 'skater') { moveSkater(game, e, dt, to); return; }
     e.vx = (to.dx / to.dist) * e.speed * to.slowMult;
     e.vy = (to.dy / to.dist) * e.speed * to.slowMult;
   },
@@ -158,6 +324,16 @@ export const snowCast = {
       if (e.type !== 'iceShell' || e.own.bare || Math.hypot(e.x - prop.x, e.y - prop.y) >= SHELL.shatter) continue;
       e.hp = Math.min(e.hp, e.own.core);
       breakIce(game, e);
+    }
+  },
+
+  drawFloor(ctx, game) {
+    drawTrail(ctx, game.castState.trail);
+  },
+
+  drawOver(ctx, game) {
+    for (const e of game.enemies) {
+      if (e.type === 'skater' && e.own.speed === 0 && e.freezeTimer <= 0 && onScreen(game, e.x, e.y, -40)) drawAim(ctx, e);
     }
   },
 };
