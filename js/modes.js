@@ -10,16 +10,18 @@ export const NORMAL_RULES = {
   might: 1, moveSpeed: 1, maxHp: 1, burstRate: 1, xp: 1, coins: 1,
 };
 
+// Measured with a bot on Eden: Hard is won about 7 times in 10 with half the shop bought,
+// Nightmare about half the time with all of it
 /** Each level opens once the one before it has been won */
 export const DIFFICULTIES = [
   { id: 'normal', icon: '🌸', name: { zh: '普通', en: 'Normal' }, desc: { zh: '標準的失樂園', en: 'Paradise as it is' }, rules: {} },
   {
     id: 'hard', icon: '🔥', name: { zh: '困難', en: 'Hard' }, desc: { zh: '敵人更強・橘子幣 ×1.5', en: 'Stronger enemies • coins ×1.5' },
-    rules: { enemyHp: 1.25, enemyDamage: 1.25, enemySpeed: 1.04, coins: 1.5 },
+    rules: { enemyHp: 1.4, enemyDamage: 1.35, enemySpeed: 1.05, coins: 1.5 },
   },
   {
-    id: 'nightmare', icon: '💀', name: { zh: '惡夢', en: 'Nightmare' }, desc: { zh: '又快又痛・橘子幣 ×2', en: 'Fast and brutal • coins ×2' },
-    rules: { enemyHp: 1.55, enemyDamage: 1.5, enemySpeed: 1.08, spawnRate: 1.1, coins: 2 },
+    id: 'nightmare', icon: '💀', name: { zh: '惡夢', en: 'Nightmare' }, desc: { zh: '又快又痛・橘子幣 ×2.5', en: 'Fast and brutal • coins ×2.5' },
+    rules: { enemyHp: 2.8, enemyDamage: 2.4, enemySpeed: 1.12, spawnRate: 1.15, coins: 2.5 },
   },
 ];
 

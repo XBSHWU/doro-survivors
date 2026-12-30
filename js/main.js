@@ -1167,3 +1167,16 @@ applySettings();
 loadCustomAvatarFromSave();
 applyI18n();
 startTitleAnimation();
+
+// ==================== OFFLINE PLAY ====================
+if ('serviceWorker' in navigator) {
+  const worker = navigator.serviceWorker;
+  if (!worker.controller) {
+    // First visit: these files came before the worker was there to keep a copy
+    worker.addEventListener('controllerchange', () => {
+      const own = performance.getEntriesByType('resource').map((r) => r.name).filter((url) => url.startsWith(location.origin));
+      for (const url of [location.href, ...own]) fetch(url).catch(() => {});
+    }, { once: true });
+  }
+  worker.register('sw.js').catch(() => {}); // private windows may refuse; the game plays on online
+}
