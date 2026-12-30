@@ -2492,6 +2492,7 @@ export class DoroGame {
       coinsEarned: Math.floor(this.coinsEarned),
       damageByWeapon: { ...this.damageByWeapon },
       weapons: this.player.weapons,
+      passives: this.player.passives,
       victory: this.victoryTriggered,
       mapId: this.mapId,
       charId: this.char.id,

@@ -15,6 +15,7 @@ import {
 } from './config.js';
 import { STORAGE_KEY, loadSaveData, readSaveData, writeSaveData } from './save.js';
 import { downloadBackup, readBackup } from './backup.js';
+import { drawRunCard, shareRunCard } from './share.js';
 import { addToRecords, renderRecords } from './records.js';
 import { sound } from './audio.js';
 import { drawDoro, drawTitleHeroScene, drawBurstCutIn, drawEnemy, getEnemySprite } from './sprites.js';
@@ -917,6 +918,9 @@ function commitRunRecords(summary) {
 
 const isDailyPaid = () => !!runDaily && save.daily?.day === runDaily.day && save.daily.paid;
 
+let saveCard = null; // draws and saves the picture of the run on the result screen
+$('btnSaveCard').addEventListener('click', () => saveCard?.());
+
 function openSummaryModal(summary, isVictory) {
   const openLevels = () => DIFFICULTIES.filter((d) => isUnlocked(d.id, save));
   commitRunRecords(summary);
@@ -973,6 +977,19 @@ function openSummaryModal(summary, isVictory) {
     `;
     dpsList.appendChild(row);
   });
+
+  saveCard = () => shareRunCard(drawRunCard(summary, {
+    title: t('gameTitle'),
+    badge: isVictory ? 'VICTORY' : 'DEFEAT',
+    mode: runDaily ? `📅 ${t('dailyTitle')} ${runDaily.day}` : `${level.icon} ${level.name[lang]}`,
+    date: dayKey(),
+    stats: [
+      [t('survivedTime'), fmtTime(summary.time)],
+      [t('totalKills'), summary.kills.toLocaleString()],
+      [t('finalLevel'), String(summary.level)],
+      [t('coinsEarned'), `+${summary.coinsEarned}`],
+    ],
+  }, { lang, customImg: customAvatarImg }), `doro-${dayKey()}.png`);
 
   showDialog('summaryModal');
 }
