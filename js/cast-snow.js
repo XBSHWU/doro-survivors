@@ -5,7 +5,10 @@
 import { onScreen } from './cast-tools.js';
 import { cachedSprite, stamp, turnStep } from './sprites.js';
 import { sound } from './audio.js';
-import { COLORS, poly, line, paintHeart } from './cast-snow-boss.js';
+import {
+  COLORS, poly, line, paintHeart, bossTypes, createColossusState, calmColossus, moveColossus, platedDamage,
+  updateCrystals, drawGrowing, drawCrystalCue, drawColossusFloor, drawColossusOver, paintColossus,
+} from './cast-snow-boss.js';
 
 const TAU = Math.PI * 2;
 const { body: BODY, edge: EDGE, frost: FROST, danger: DANGER } = COLORS;
@@ -254,12 +257,13 @@ function paintSkater(ctx, r, flash, { pose, angle }) {
 
 // ==================== CAST ====================
 export const snowCast = {
-  boss: 'chatterbox',
+  boss: 'colossus',
 
   types: {
     iceShell: { hp: 112, speed: 50, damage: 15, radius: 21, xp: 9, mass: 2.8, tip: 'tipShell' },
     // speed: at the push, it fades while it slides
     skater: { hp: 50, speed: 325, damage: 13, radius: 16, xp: 8, mass: 1.2, tip: 'tipSkater' },
+    ...bossTypes,
   },
 
   painters: {
@@ -284,6 +288,7 @@ export const snowCast = {
       },
       paint: paintSkater,
     },
+    colossus: { reach: 1.9, paintBoss: paintColossus },
   },
 
   create: () => ({ trail: [] }),
@@ -297,6 +302,7 @@ export const snowCast = {
 
   spawned(game, e) {
     if (e.type === 'iceShell') Object.assign(e.own, { core: Math.round(e.maxHp * (1 - SHELL.ice)), bare: false });
+    else if (e.type === 'colossus') Object.assign(e.own, createColossusState());
     else if (e.type === 'skater') {
       Object.assign(e.own, { angle: 0, slide: 0, next: 0, seen: game.time });
       startAim(e.own);
@@ -305,17 +311,28 @@ export const snowCast = {
 
   update(game, dt) {
     updateTrail(game, dt);
+    updateCrystals(game, dt);
   },
 
   move(game, e, dt, to) {
-    if (e.type === 'skater') { moveSkater(game, e, dt, to); return; }
-    e.vx = (to.dx / to.dist) * e.speed * to.slowMult;
-    e.vy = (to.dy / to.dist) * e.speed * to.slowMult;
+    if (e.type === 'colossus') moveColossus(game, e, dt, to);
+    else if (e.type === 'skater') moveSkater(game, e, dt, to);
+    else {
+      e.vx = (to.dx / to.dist) * e.speed * to.slowMult;
+      e.vy = (to.dy / to.dist) * e.speed * to.slowMult;
+    }
   },
 
   takeDamage(game, e, damage) {
+    if (e.type === 'colossus') return platedDamage(e, damage);
     if (e.type === 'iceShell' && !e.own.bare && e.hp - damage <= e.own.core) breakIce(game, e);
     return damage;
+  },
+
+  killed(game, e) {
+    if (e.type === 'colossus') calmColossus(game, e);
+    // The queen fell: the field goes quiet for the victory
+    else if (e.isFinalBoss) for (const o of game.enemies) if (o.type === 'colossus') calmColossus(game, o);
   },
 
   propBroken(game, prop) {
@@ -329,11 +346,15 @@ export const snowCast = {
 
   drawFloor(ctx, game) {
     drawTrail(ctx, game.castState.trail);
+    for (const pr of game.mapProps) if (pr.kind === 'growing') drawGrowing(ctx, pr);
+    for (const e of game.enemies) if (e.type === 'colossus') drawColossusFloor(ctx, e);
   },
 
   drawOver(ctx, game) {
     for (const e of game.enemies) {
       if (e.type === 'skater' && e.own.speed === 0 && e.freezeTimer <= 0 && onScreen(game, e.x, e.y, -40)) drawAim(ctx, e);
+      else if (e.type === 'colossus') drawColossusOver(ctx, e, game.time);
     }
+    for (const pr of game.mapProps) if (pr.boss) drawCrystalCue(ctx, pr, game.time);
   },
 };
