@@ -1,5 +1,6 @@
 // ============================================================
-// DORO SURVIVORS 2.0 — The peel boomerang: it flies out and comes back
+// DORO SURVIVORS 2.0 — Two weapons with a mind of their own:
+// the peel boomerang flies out and comes back, the citrus battery jumps from enemy to enemy
 // ============================================================
 
 import { sound } from './audio.js';
@@ -21,18 +22,35 @@ export const PEEL_LEVELS = [
 ];
 export const PEEL_EVOLVED = { count: 4, damage: 80, radius: 36, reach: 300, cooldown: 1.4, homeBonus: 1.5 };
 
+export const BATTERY_LEVELS = [
+  { bolts: 1, targets: 3, damage: 40, jump: 150, cooldown: 1.6, slow: 0 },
+  { bolts: 1, targets: 4, damage: 40, jump: 150, cooldown: 1.6, slow: 0 },
+  { bolts: 1, targets: 4, damage: 52, jump: 150, cooldown: 1.6, slow: 0 },
+  { bolts: 1, targets: 5, damage: 52, jump: 185, cooldown: 1.6, slow: 0 },
+  { bolts: 2, targets: 5, damage: 52, jump: 185, cooldown: 1.6, slow: 0 },
+  { bolts: 2, targets: 6, damage: 52, jump: 185, cooldown: 1.6, slow: 1.2 },
+  { bolts: 2, targets: 6, damage: 65, jump: 185, cooldown: 1.3, slow: 1.2 },
+  { bolts: 2, targets: 8, damage: 65, jump: 185, cooldown: 1.3, slow: 1.2 },
+];
+export const BATTERY_EVOLVED = { bolts: 3, targets: 10, damage: 78, jump: 220, cooldown: 1.1, slow: 1.2, blast: 95 };
+
 const PEEL_OUT = 0.5; // seconds on the way out
 const PEEL_GRIND = { time: 0.75, every: 0.15, chase: 260 }; // evolved rings cling to their target
 const PEEL_CATCH = 26;
 const MAX_PEELS = 28; // throwing waits while this many are in the air
 
-/** Everything it keeps during a run */
+const BATTERY_RANGE = 430; // first enemy a bolt can reach
+const REPEAT_DAMAGE = 0.5; // nobody else near: the rest of the bolt strikes again
+const ARC_TIME = 0.26;
+const MAX_ARCS = 24; // pictures only, the damage is always dealt
+
+/** Everything these weapons keep during a run */
 export function createExtraWeapons() {
-  return { peels: [] };
+  return { peels: [], arcs: [], struck: new Set(), batterySide: -1 };
 }
 
 export function updateExtraWeapons(game, dt, stats) {
-  const { peel } = game.player.weapons;
+  const { peel, battery } = game.player.weapons;
   if (peel) {
     peel.cd -= dt;
     if (peel.cd <= 0) {
@@ -40,11 +58,23 @@ export function updateExtraWeapons(game, dt, stats) {
       if (throwPeels(game, lv, peel.evolved, stats)) peel.cd = lv.cooldown * stats.cooldownMult;
     }
   }
+  if (battery) {
+    game.extra.batterySide += (-game.player.facing - game.extra.batterySide) * Math.min(1, dt * 7);
+    battery.cd -= dt;
+    if (battery.cd <= 0) {
+      const lv = battery.evolved ? BATTERY_EVOLVED : BATTERY_LEVELS[battery.level - 1];
+      const fired = dischargeBattery(game, lv, battery.evolved, stats);
+      battery.cd = fired ? lv.cooldown * stats.cooldownMult : 0.15;
+    }
+  }
   updatePeels(game, dt);
+  updateArcs(game, dt);
 }
 
 export function drawExtraWeapons(ctx, game) {
   for (const p of game.extra.peels) drawPeel(ctx, p);
+  for (const arc of game.extra.arcs) drawArc(ctx, arc);
+  if (game.player.weapons.battery) drawBattery(ctx, game, game.player.weapons.battery);
 }
 
 /** Nearest living enemy in range that is not in `skip` */
@@ -283,4 +313,167 @@ function drawPeel(ctx, peel) {
   } else {
     stamp(ctx, sprite, peel.x, peel.y);
   }
+}
+
+// ==================== CITRUS BATTERY ====================
+/** It floats behind Doro's shoulder, and swings over when Doro turns round */
+function batteryX(game) { return game.player.x + game.extra.batterySide * 27; }
+function batteryY(game) { return game.player.y - 34 + Math.sin(game.time * 3.2) * 4; }
+
+function dischargeBattery(game, lv, evolved, stats) {
+  const p = game.player;
+  const { struck } = game.extra;
+  struck.clear();
+  const jump = lv.jump * stats.area;
+  const damage = lv.damage * stats.might;
+  let fired = false;
+
+  for (let b = 0; b < lv.bolts; b++) {
+    const first = nearestEnemy(game, p.x, p.y, BATTERY_RANGE, struck) || nearestEnemy(game, p.x, p.y, BATTERY_RANGE);
+    if (!first) break;
+    fired = true;
+    // Find the whole way first: enemies move aside or vanish once they are hit
+    const path = [first];
+    struck.add(first);
+    while (path.length < lv.targets) {
+      const last = path[path.length - 1];
+      const next = nearestEnemy(game, last.x, last.y, jump, struck);
+      if (!next) break;
+      struck.add(next);
+      path.push(next);
+    }
+    strikeAlong(game, path, lv, damage, evolved, stats);
+  }
+  struck.clear(); // keep no enemy longer than needed
+  if (fired) {
+    sound.playTone(1700, 0.1, 'sawtooth', 0.035, 240);
+    sound.playNoise(0.09, 0.06, 3200);
+  }
+  return fired;
+}
+
+function strikeAlong(game, path, lv, damage, evolved, stats) {
+  const points = [batteryX(game), batteryY(game)];
+  for (let i = 0; i < path.length; i++) {
+    const e = path[i];
+    const angle = Math.atan2(e.y - points[points.length - 1], e.x - points[points.length - 2]);
+    points.push(e.x, e.y);
+    if (lv.slow > 0) e.slowTimer = Math.max(e.slowTimer, lv.slow);
+    game._hitMapPropsInRadius(e.x, e.y, 34, damage);
+    game._damageEnemy(e, damage, 'battery', 35, angle);
+  }
+  const last = path[path.length - 1];
+  const loops = lv.targets - path.length;
+  for (let i = 0; i < loops; i++) {
+    const a = Math.random() * TAU;
+    points.push(last.x + Math.cos(a) * last.radius * 0.9, last.y + Math.sin(a) * last.radius * 0.9);
+    game._damageEnemy(last, damage * REPEAT_DAMAGE, 'battery');
+  }
+  if (evolved) {
+    const radius = lv.blast * stats.area;
+    game._splashDamage(last.x, last.y, radius, damage, 'battery');
+    game._hitMapPropsInRadius(last.x, last.y, radius, damage);
+    game.effects.blast(last.x, last.y, radius, '#38efdb', 0.3);
+    game.effects.ring(last.x, last.y, radius, '#ffd166', 0.35, 6);
+  }
+  const { arcs } = game.extra;
+  if (arcs.length >= MAX_ARCS) arcs.shift();
+  arcs.push({ points, life: ARC_TIME, evolved });
+}
+
+function updateArcs(game, dt) {
+  const { arcs } = game.extra;
+  for (let i = arcs.length - 1; i >= 0; i--) {
+    arcs[i].life -= dt;
+    if (arcs[i].life <= 0) arcs.splice(i, 1);
+  }
+}
+
+/** Adds a crooked line through the points to the current path; `shown` is how many legs are lit */
+function traceBolt(ctx, points, shown, jag, flicker) {
+  ctx.beginPath();
+  ctx.moveTo(points[0], points[1]);
+  for (let i = 2; i < points.length && i / 2 <= shown; i += 2) {
+    const ax = points[i - 2];
+    const ay = points[i - 1];
+    const dx = points[i] - ax;
+    const dy = points[i + 1] - ay;
+    const len = Math.hypot(dx, dy) || 1;
+    const bends = Math.min(7, Math.max(2, Math.round(len / 26)));
+    for (let k = 1; k < bends; k++) {
+      // Looks random, but every stroke of one frame gets the same corners
+      const off = Math.sin((i * 7.3 + k * 12.9 + flicker) * 43.7) * jag;
+      ctx.lineTo(ax + (dx * k) / bends - (dy / len) * off, ay + (dy * k) / bends + (dx / len) * off);
+    }
+    ctx.lineTo(points[i], points[i + 1]);
+  }
+}
+
+function drawArc(ctx, arc) {
+  const { points } = arc;
+  const age = ARC_TIME - arc.life;
+  const legs = points.length / 2 - 1;
+  const shown = Math.max(1, Math.ceil(legs * Math.min(1, age / 0.09))); // runs along the chain
+  const fade = Math.min(1, arc.life / 0.14);
+  const flicker = Math.floor(age * 24); // new corners 24 times a second
+  const wide = arc.evolved ? 1.5 : 1;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  traceBolt(ctx, points, shown, arc.evolved ? 13 : 10, flicker);
+  const color = arc.evolved ? '#38efdb' : '#ff9f1c';
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = 0.16 * fade; ctx.lineWidth = 16 * wide; ctx.stroke();
+  ctx.globalAlpha = 0.32 * fade; ctx.lineWidth = 9 * wide; ctx.stroke();
+  ctx.globalAlpha = 0.95 * fade; ctx.lineWidth = 4.2 * wide; ctx.stroke();
+  ctx.globalAlpha = fade; ctx.strokeStyle = '#fffbe6'; ctx.lineWidth = 1.8 * wide; ctx.stroke();
+  for (let i = 2; i < points.length && i / 2 <= shown; i += 2) {
+    ctx.globalAlpha = 0.8 * fade;
+    drawGlow(ctx, points[i], points[i + 1], 17 * wide, arc.evolved ? '#7bf1ff' : '#ffd166');
+  }
+  ctx.restore();
+}
+
+/** An orange with two metal pins, like the one from the science lesson */
+function paintBattery(c, evolved, scale) {
+  const r = 11;
+  for (const [x, metal, sign] of [[-5, '#d9793b', '+'], [5, '#cfd8e6', '−']]) {
+    c.fillStyle = metal;
+    c.strokeStyle = '#3c1642';
+    c.lineWidth = 1.3;
+    c.beginPath(); c.rect(x - 1.8, -20, 3.6, 13); c.fill(); c.stroke();
+    c.fillStyle = sign === '+' ? '#ff4d94' : '#38efdb';
+    c.beginPath(); c.arc(x, -20.5, 3, 0, TAU); c.fill(); c.stroke();
+  }
+  if (evolved) {
+    c.shadowColor = '#38efdb';
+    c.shadowBlur = 12 * scale; // blur ignores the context scale
+  }
+  const g = c.createRadialGradient(-4, -4, 1.5, 0, 0, r);
+  g.addColorStop(0, evolved ? '#fff7cc' : '#ffd166');
+  g.addColorStop(0.5, evolved ? '#ffd166' : '#ff9f1c');
+  g.addColorStop(1, evolved ? '#ff8800' : '#e85d04');
+  c.fillStyle = g;
+  c.strokeStyle = '#7f2b00';
+  c.lineWidth = 1.6;
+  c.beginPath(); c.ellipse(0, 0, r * 1.06, r * 0.95, 0, 0, TAU); c.fill();
+  c.shadowBlur = 0;
+  c.stroke();
+  // A bolt for a face plate
+  c.fillStyle = '#fffbe6';
+  c.strokeStyle = '#7f2b00';
+  c.lineWidth = 1.1;
+  c.beginPath();
+  c.moveTo(2, -7); c.lineTo(-4.5, 1); c.lineTo(-0.4, 1); c.lineTo(-2, 7.5); c.lineTo(4.6, -1.2); c.lineTo(0.6, -1.2);
+  c.closePath(); c.fill(); c.stroke();
+}
+
+function drawBattery(ctx, game, w) {
+  const x = batteryX(game);
+  const y = batteryY(game);
+  const ready = 1 - Math.max(0, Math.min(1, w.cd)); // glows up before the next bolt
+  ctx.globalAlpha = 0.2 + 0.5 * ready;
+  drawGlow(ctx, x, y, 17 + 8 * ready, w.evolved ? '#38efdb' : '#ffd166');
+  ctx.globalAlpha = 1;
+  stamp(ctx, cachedSprite(`battery|${w.evolved}`, 36, (c, scale) => paintBattery(c, w.evolved, scale)), x, y);
 }

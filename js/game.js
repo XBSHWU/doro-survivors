@@ -50,7 +50,7 @@ const SLOW_FRAME = 1 / 42;
 const HEAVY_TYPES = new Set(['shield', 'artillery', 'thief']);
 const CORPSE_STYLES = {
   orange: 'fly', orbit: 'fly', katana: 'fly', burst: 'fly', bomb: 'fly',
-  peel: 'fly', beam: 'shatter', meteor: 'shatter',
+  peel: 'fly', beam: 'shatter', meteor: 'shatter', battery: 'shatter',
 };
 
 // Weapons grow much faster than a straight line, so ordinary enemies must too: without this
@@ -236,7 +236,7 @@ export class DoroGame {
     this.meteors = [];
     this.turrets = [];
     this.pools = [];
-    this.extra = createExtraWeapons(); // the boomerang, see weapons-extra.js
+    this.extra = createExtraWeapons(); // the boomerang and the battery, see weapons-extra.js
     this.mapProps = [];
     this.gems = [];
     this.pickups = [];
@@ -372,10 +372,12 @@ export class DoroGame {
     const xpMult = (1 + (m.xpGain || 0) * 0.12) * this.rules.xp;
     const burstRate = base.burstRate * (1 + (p.passives.core || 0) * 0.12) * this.rules.burstRate;
     const regen = (p.passives.paws || 0) * 0.5;
-    const critChance = (burst ? 0.35 : 0.14) + (base.critBonus || 0);
+    const luck = p.passives.clover || 0;
+    const critChance = (burst ? 0.35 : 0.14) + (base.critBonus || 0) + luck * 0.05;
+    const critDamage = 1.65 + luck * 0.1;
     const damageTaken = 1 - (p.passives.rind || 0) * 0.05;
 
-    return { might, speed, cooldownMult, area, magnet, xpMult, burstRate, regen, critChance, damageTaken };
+    return { might, speed, cooldownMult, area, magnet, xpMult, burstRate, regen, critChance, critDamage, damageTaken };
   }
 
   tryTriggerFullBurst() {
@@ -1004,7 +1006,7 @@ export class DoroGame {
     }
   }
 
-  // ==================== WEAPONS (10 BASE + 10 EVOLVED) ====================
+  // ==================== WEAPONS (11 BASE + 11 EVOLVED) ====================
   _updateWeapons(dt, stats) {
     const p = this.player;
 
@@ -1591,8 +1593,9 @@ export class DoroGame {
 
   _damageEnemy(e, rawDamage, weaponId, knockback = 0, angle = 0, extraCrit = 0) {
     if (e.hp <= 0) return;
-    const isCrit = Math.random() < (this.getStats().critChance + extraCrit);
-    let dmg = Math.max(1, Math.round(rawDamage * (isCrit ? 1.65 : 1) * (0.92 + Math.random() * 0.16)));
+    const { critChance, critDamage } = this.getStats();
+    const isCrit = Math.random() < critChance + extraCrit;
+    let dmg = Math.max(1, Math.round(rawDamage * (isCrit ? critDamage : 1) * (0.92 + Math.random() * 0.16)));
     if (e.queen) dmg = Math.ceil(limitQueenDamage(this, e, dmg));
     if (e.own && this.cast.takeDamage) dmg = Math.ceil(this.cast.takeDamage(this, e, dmg));
     if (dmg <= 0) return;
