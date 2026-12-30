@@ -15,8 +15,8 @@ const LANE = { from: 0.8, warn: 1, every: 14, spread: 6, half: 31, slope: 0.12, 
 const RIDERS = { count: 3, apart: 125, moreAt: [2.6, 4], entry: 60 };
 
 // side: how far each flies from the middle of the pair; weak: health the one left alone keeps
-const PYLON = { from: 1.3, share: 0.04, pairs: 3, side: 78, look: 70, turn: 1.5, past: 190, weak: 0.35 };
-const WIRE = { warm: 0.6, longest: 180, half: 14, stub: 0.35 };
+const PYLON = { from: 1.3, share: 0.02, pairs: 3, side: 72, look: 70, turn: 1.5, past: 190, weak: 0.35 };
+const WIRE = { warm: 0.6, half: 14, stub: 0.35 };
 
 // ==================== RIDERS ====================
 function updateLane(game, dt) {
@@ -193,7 +193,7 @@ function updatePairs(game, dt) {
     if (pair.warm < WIRE.warm) {
       // Off screen it would be hot on arrival, without a warning
       if (onScreen(game, a.x, a.y) || onScreen(game, b.x, b.y)) pair.warm += dt;
-    } else if (Math.hypot(b.x - a.x, b.y - a.y) <= WIRE.longest && distToSegment(p.x, p.y, a.x, a.y, b.x, b.y) < WIRE.half) {
+    } else if (distToSegment(p.x, p.y, a.x, a.y, b.x, b.y) < WIRE.half) {
       hurtByHazard(game, a.damage);
     }
   }
@@ -424,7 +424,7 @@ export const arkCast = {
 
   types: {
     rider: { hp: 60, speed: 480, damage: 15, radius: 18, xp: 8, mass: 2, tip: 'tipRider', ownTravel: true },
-    pylon: { hp: 50, speed: 98, damage: 13, radius: 17, xp: 7, mass: 2, tip: 'tipPylon', ownTravel: true },
+    pylon: { hp: 130, speed: 140, damage: 13, radius: 17, xp: 9, mass: 2, tip: 'tipPylon', ownTravel: true },
     ...bossTypes,
   },
 

@@ -15,7 +15,8 @@ Approved design:
 - Win rate without shop upgrades should stay near 60 % on each map. Before step 4 the bot (botm.mjs, MP=<map>)
   won 69 % on eden (n=220), 63 % on ark (n=230), 55 % on snow (n=258).
 - Status: eden built and merged into the working branch, 64.5 % (n=248), see tests/eden.mjs and botm-eden.mjs (its bot
-  avoids the marks). Not yet reviewed line by line. ark and snow not started. pick() also receives `game`.
+  avoids the marks). Not yet reviewed line by line. snow not started. pick() also receives `game`.
+- ark: built, 62 % (n=193), see tests/ark.mjs, soak-ark.mjs and botm-ark.mjs (its bot avoids the marks), web/shot-ark.cjs.
 Tests: copy tests/ to a scratch folder, copy js/ into new/js beside them, run `node X.mjs ./new`.
 Nothing goes into main before the user says so.
 

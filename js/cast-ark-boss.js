@@ -71,6 +71,8 @@ function startAttack(game, e, toPlayer, dist) {
   if (!claimFloor(game, RINGS.warn, e)) return;
   const rage = e.hp < e.maxHp * RAGE;
   own.mode = mode;
+  e.vx = 0;
+  e.vy = 0;
   if (mode === 'sing') {
     own.timer = RINGS.warn;
     // Each gap opens to one side of the last, near enough to walk there in time
