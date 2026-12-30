@@ -398,6 +398,9 @@ function renderCharacterCards() {
   const grid = $('charGrid');
   grid.innerHTML = '';
 
+  const { burst } = CHARACTERS.find((c) => c.id === selectedCharId);
+  $('burstInfo').textContent = `⚡ ${burst.name[lang]}${lang === 'zh' ? '：' : ': '}${burst.desc[lang]}`;
+
   CHARACTERS.forEach((c) => {
     const card = document.createElement('div');
     card.className = `char-card${c.id === selectedCharId ? ' selected' : ''}`;

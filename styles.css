@@ -1055,7 +1055,32 @@ input {
   color: var(--gold);
 }
 
-/* Three narrow columns: one line each, full text on hover and in the cut-in */
+.char-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.char-head .section-label {
+  flex: none;
+}
+
+.burst-info {
+  margin: 0;
+  font-size: 12px;
+  color: var(--gold);
+  text-align: right;
+}
+
+/* The cards show it in full there */
+@media (max-width: 720px) {
+  .burst-info {
+    display: none;
+  }
+}
+
+/* Three narrow columns: one line each, full text above for the chosen Doro */
 @media (min-width: 721px) {
   .char-section,
   .char-info {
