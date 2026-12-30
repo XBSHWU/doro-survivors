@@ -61,6 +61,7 @@ self.addEventListener('fetch', (e) => {
 // ==================== STORING ====================
 const LINKS = {
   html: /(?:src|href)="([^":#?]+)"/g,
+  css: /url\('([^':]+)'\)/g,
   js: /(?:from|import)\s*'(\.[^']+)'/g,
   webmanifest: /"src":\s*"([^":]+)"/g,
 };

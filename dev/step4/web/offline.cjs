@@ -1,8 +1,8 @@
 // real server on a copy: offline play, updates, and every way a connection can go wrong
 const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),http=require('http'),{execSync}=require('child_process');
 let bad=0;const ok=(n,c,x='')=>{if(!c)bad++;console.log(c?'PASS':'FAIL',n,c?'':JSON.stringify(x))};
-const D=path.join(__dirname,'site');fs.rmSync(D,{recursive:true,force:true});fs.mkdirSync(D+'/sub',{recursive:true});execSync(`cp -r index.html styles.css js icons manifest.webmanifest sw.js ${D}/sub/`,{cwd:process.argv[2]||'/home/user/doro-survivors'});
-const T={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.webmanifest':'application/manifest+json'};
+const D=path.join(__dirname,'site');fs.rmSync(D,{recursive:true,force:true});fs.mkdirSync(D+'/sub',{recursive:true});execSync(`cp -r index.html styles.css js icons fonts manifest.webmanifest sw.js ${D}/sub/`,{cwd:process.argv[2]||'/home/user/doro-survivors'});
+const T={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.woff2':'font/woff2','.webmanifest':'application/manifest+json'};
 let mode=()=>null; // (path) => null | 'dead' | 'stall' | 503 | 'redirect'
 const s=http.createServer((q,r)=>{const u=decodeURIComponent(q.url.split('?')[0]),m=mode(u);if(m==='dead')return q.socket.destroy();if(m==='stall')return;if(m==='slowhead')return setTimeout(()=>{r.writeHead(200,{'content-type':'text/html'});r.end(fs.readFileSync(D+'/sub/index.html'))},7000);if(m==='slowbody'){const h=fs.readFileSync(D+'/sub/index.html');r.writeHead(200,{'content-type':'text/html'});r.write(h.subarray(0,1900));return setTimeout(()=>r.end(h.subarray(1900)),7000)}if(m===503){r.writeHead(503,{'content-type':'text/html'});return r.end('busy')}if(m==='redirect'){r.writeHead(301,{location:u.replace('index.html','')});return r.end()}
 let f=path.join(D,u);if(f.endsWith('/'))f+='index.html';if(!fs.existsSync(f)){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':T[path.extname(f)]||'application/octet-stream','cache-control':'max-age=600'});r.end(fs.readFileSync(f))});

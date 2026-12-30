@@ -2,6 +2,21 @@
    DORO SURVIVORS — NIKKE Tactical Pink × Mandarin Arcade UI
    ============================================================ */
 
+/* Only the characters the game uses: see tools/make-fonts.py */
+@font-face {
+  font-family: 'Inter';
+  src: url('fonts/inter.woff2') format('woff2');
+  font-weight: 500 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Noto Sans TC';
+  src: url('fonts/noto-sans-tc.woff2') format('woff2');
+  font-weight: 500 900;
+  font-display: swap;
+}
+
 :root {
   --bg-dark: #0e091b;
   --panel: rgba(22, 15, 40, 0.9);
