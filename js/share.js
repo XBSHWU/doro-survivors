@@ -22,6 +22,9 @@ export function drawRunCard(run, texts, { lang, customImg }) {
     ctx.fillText(text, x, y);
   };
 
+  // Safari before 16 has no round corners here
+  const box = (...args) => (ctx.roundRect ? ctx.roundRect(...args) : ctx.rect(...args.slice(0, 4)));
+
   drawBattlefield(ctx, 120, 80, W, H, 3, 0, run.mapId);
   const shade = ctx.createLinearGradient(0, 0, W, 0);
   shade.addColorStop(0, 'rgba(22, 15, 40, 0.15)');
@@ -50,7 +53,7 @@ export function drawRunCard(run, texts, { lang, customImg }) {
     const x = 470 + i * 170;
     ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
     ctx.beginPath();
-    ctx.roundRect(x, 286, 158, 104, 16);
+    box(x, 286, 158, 104, 16);
     ctx.fill();
     write(label, x + 14, 320, 19, '#b8a4cc', 130);
     write(value, x + 14, 368, 36, '#ffffff', 130);
@@ -66,7 +69,7 @@ export function drawRunCard(run, texts, { lang, customImg }) {
     const y = 418 + Math.floor(i / 6) * 78;
     ctx.fillStyle = evolved ? 'rgba(255, 209, 102, 0.28)' : 'rgba(255, 255, 255, 0.08)';
     ctx.beginPath();
-    ctx.roundRect(x, y, step * 1.25, 68, 14);
+    box(x, y, step * 1.25, 68, 14);
     ctx.fill();
     ctx.font = '36px sans-serif';
     ctx.fillStyle = '#fff';

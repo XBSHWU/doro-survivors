@@ -2027,6 +2027,14 @@ input {
   }
 }
 
+@media (max-width: 480px) {
+  .codex-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+}
+
 /* For players whose device asks for less motion */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -2051,12 +2059,6 @@ input {
   .modal-header,
   .ach-row {
     flex-wrap: wrap;
-  }
-
-  .codex-tabs {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 6px;
   }
 
   .ach-info {

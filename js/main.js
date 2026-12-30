@@ -890,8 +890,7 @@ function renderBestiary() {
 
 // ==================== SUMMARY / VICTORY / PAUSE ====================
 /** Inside changeSave: keeps the best run of the day and pays its first win */
-function recordDaily({ victory, kills, time }) {
-  const { day } = runDaily;
+function recordDaily(day, { victory, kills, time }) {
   if (isNextDay(save.daily?.day, day)) return; // a newer day was played in another tab
   const old = save.daily?.day === day ? save.daily : null;
   const better = !old || (victory !== old.won ? victory : (victory ? kills > old.kills : time > old.time));
@@ -908,7 +907,9 @@ function recordDaily({ victory, kills, time }) {
 function commitRunRecords(summary) {
   // A run that goes endless is summarised twice; bank only what is new
   const before = committed;
-  const run = { ...summary, daily: !!runDaily, difficulty: runDifficulty };
+  // The change below may be repeated later, when another run is already on
+  const day = runDaily?.day;
+  const run = { ...summary, daily: !!day, difficulty: runDifficulty };
   const coins = run.coinsEarned - (before?.coinsEarned || 0);
   const kills = run.kills - (before?.kills || 0);
   committed = run;
@@ -919,8 +920,8 @@ function commitRunRecords(summary) {
     if (summary.coinsEarned > save.stats.maxCoinsRun) save.stats.maxCoinsRun = summary.coinsEarned;
     if (summary.time > save.bestTime) save.bestTime = summary.time;
     if (summary.kills > save.bestKills) save.bestKills = summary.kills;
-    if (runDaily) recordDaily(summary);
-    else if (summary.victory && !save.difficultiesWon.includes(runDifficulty)) save.difficultiesWon.push(runDifficulty);
+    if (day) recordDaily(day, summary);
+    else if (summary.victory && !save.difficultiesWon.includes(run.difficulty)) save.difficultiesWon.push(run.difficulty);
     if (summary.mapId && !save.stats.mapsPlayed.includes(summary.mapId)) {
       save.stats.mapsPlayed.push(summary.mapId);
     }
@@ -1102,8 +1103,12 @@ $('btnBackupNo').addEventListener('click', () => {
   $('btnBackupLoad').focus();
 });
 $('btnBackupYes').addEventListener('click', () => {
-  if (writeSaveData(pendingBackup.save)) window.location.reload();
-  else showBackup(t('backupFull'));
+  if (writeSaveData(pendingBackup.save)) {
+    window.location.reload();
+    return;
+  }
+  showBackup(t('backupFull'));
+  $('btnBackupLoad').focus();
 });
 
 function openSettings() {

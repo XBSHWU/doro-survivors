@@ -66,7 +66,7 @@ export function renderRecords(panel, save, { lang, t, fmtTime }) {
       const label = `${d.name[lang]}: ${t(won ? 'dailyWon' : 'recNotYet')}`;
       return `<span class="rec-medal${won ? ' won' : ''}" role="img" aria-label="${label}" title="${label}">${d.icon}</span>`;
     }).join('');
-    const line = m.runs ? `⏱ ${fmtTime(m.time)}　💀 ${m.kills.toLocaleString()}` : t('recNone');
+    const line = m.time ? `⏱ ${fmtTime(m.time)}　💀 ${m.kills.toLocaleString()}` : t('recNone');
     return `
       <div class="ach-row">
         <div class="ach-icon">${icon}</div>

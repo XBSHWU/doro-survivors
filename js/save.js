@@ -1,6 +1,5 @@
 // The save in this browser. Everything read from it is checked: it may be old, damaged or edited.
-import { ACHIEVEMENTS, META_UPGRADES } from './config.js';
-import { DIFFICULTIES } from './modes.js';
+import { META_UPGRADES } from './config.js';
 import { cleanRecords } from './records.js';
 
 export const STORAGE_KEY = 'doro_survivors_save_v2';
@@ -12,7 +11,6 @@ function defaultSettings() {
 
 const count = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
 const texts = (v) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === 'string'))] : []);
-const known = (v, list) => texts(v).filter((id) => list.some((x) => x.id === id));
 
 function cleanSettings(raw) {
   const settings = defaultSettings();
@@ -32,8 +30,10 @@ function cleanDaily(d) {
 /** A complete save from anything that was parsed */
 export function cleanSave(raw) {
   const p = raw && typeof raw === 'object' ? raw : {};
+  // Ids this version does not know stay: a tab left open must not erase what a newer one bought
   const upgrades = {};
-  for (const { id, maxLevel } of META_UPGRADES) upgrades[id] = Math.min(maxLevel, Math.floor(count(p.upgrades?.[id])));
+  for (const [id, level] of Object.entries(p.upgrades || {})) upgrades[id] = Math.floor(count(level));
+  for (const { id, maxLevel } of META_UPGRADES) upgrades[id] = Math.min(maxLevel, upgrades[id] || 0);
   return {
     ...p, // a newer version may have stored more
     coins: Math.floor(count(p.coins)),
@@ -44,8 +44,8 @@ export function cleanSave(raw) {
     settings: cleanSettings(p.settings),
     customAvatar: /^data:image\//.test(p.customAvatar) ? p.customAvatar : null,
     upgrades,
-    claimedAchievements: known(p.claimedAchievements, ACHIEVEMENTS),
-    difficultiesWon: known(p.difficultiesWon, DIFFICULTIES),
+    claimedAchievements: texts(p.claimedAchievements),
+    difficultiesWon: texts(p.difficultiesWon),
     daily: cleanDaily(p.daily), // best run of the last day played
     stats: {
       totalKills: count(p.stats?.totalKills),

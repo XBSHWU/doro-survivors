@@ -376,6 +376,7 @@ export class DoroGame {
 
   /** For players who would rather not press: waits until it is worth it */
   _autoBurst() {
+    if (this.state !== 'playing') return; // the hit in this very frame may have ended the run
     const p = this.player;
     if (!this.settings.autoBurst || p.burstCharge < 100) return;
     const near = this.enemies.filter((e) => Math.hypot(e.x - p.x, e.y - p.y) < 420);
