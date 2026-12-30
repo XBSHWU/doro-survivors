@@ -368,8 +368,12 @@ function renderDifficulties() {
   if (hadFocus) grid.querySelector('[aria-checked="true"]').focus({ preventScroll: true });
 }
 
+/** The record's day may be ahead by one, from another time zone; further ahead, the clock was wrong */
+const isNextDay = (day, than) => day > than && day <= dayKey(new Date(Date.now() + 864e5));
+
 function renderDaily() {
-  shownDaily = dailyChallenge();
+  const today = dayKey();
+  shownDaily = dailyChallenge(isNextDay(save.daily?.day, today) ? save.daily.day : today);
   const { day, map, char, twists } = shownDaily;
   const lines = [
     [map.icon, map.name, map.mechanic],
@@ -856,8 +860,7 @@ function renderBestiary() {
 /** Inside changeSave: keeps the best run of the day and pays its first win */
 function recordDaily({ victory, kills, time }) {
   const { day } = runDaily;
-  // A newer day was played in another tab; further ahead, the clock was wrong that day
-  if (save.daily?.day > day && save.daily.day <= dayKey(new Date(Date.now() + 864e5))) return;
+  if (isNextDay(save.daily?.day, day)) return; // a newer day was played in another tab
   const old = save.daily?.day === day ? save.daily : null;
   const better = !old || (victory !== old.won ? victory : (victory ? kills > old.kills : time > old.time));
   const best = better ? { day, won: victory, kills, time } : { ...old };
@@ -1223,10 +1226,8 @@ setupGamepad({
 // ==================== OFFLINE PLAY ====================
 if ('serviceWorker' in navigator) {
   const { serviceWorker } = navigator;
-  serviceWorker.register('sw.js').catch(() => {}); // private windows may refuse; the game plays on online
-  serviceWorker.ready.then(({ active, scope }) => setTimeout(() => {
-    const loaded = performance.getEntriesByType('resource').map((r) => r.name.split(/[?#]/)[0]);
-    const icons = ['manifest.webmanifest', 'icons/icon-192.png'].map((file) => scope + file);
-    active.postMessage({ keep: [...new Set([scope, ...icons, ...loaded.filter((url) => url.startsWith(scope) && !url.endsWith('/sw.js'))])] });
-  }, 1500)); // after the title screen has settled
+  // After the title screen has settled; a worker that has just been replaced cannot do it
+  const askToKeep = () => serviceWorker.ready.then((reg) => setTimeout(() => reg.active?.postMessage('keep'), 1500));
+  serviceWorker.addEventListener('controllerchange', askToKeep);
+  serviceWorker.register('sw.js').then(askToKeep).catch(() => {}); // private windows may refuse; the game plays on online
 }

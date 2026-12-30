@@ -35,3 +35,9 @@ Finish step 4 first, then in this order:
 7. Offline use and "add to home screen" (manifest and service worker): check first that updates still arrive.
 8. Fresh review by an agent that wrote none of it, then fix what it proves.
 Drop an idea that does not test well, and say so in the report.
+
+## Final state (12/30)
+Everything above is built, reviewed twice and tested. Win rates with bots: normal about 65 to 70 %,
+Hard (half the shop) 32/44, Nightmare (whole shop) 14/35. Delete `dev/` when merging into main.
+Known: ark.mjs "pylons" and "lane" fail about once in 12 runs, by chance, before these changes too.
+Not tested: real phones, real controllers, Firefox, Safari, the music by ear.
