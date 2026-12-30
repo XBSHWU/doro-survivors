@@ -16,6 +16,7 @@ import {
 import { STORAGE_KEY, loadSaveData, readSaveData, writeSaveData } from './save.js';
 import { downloadBackup, readBackup } from './backup.js';
 import { drawRunCard, shareRunCard } from './share.js';
+import { startHints, currentHint } from './first-run.js';
 import { addToRecords, renderRecords } from './records.js';
 import { sound } from './audio.js';
 import { drawDoro, drawTitleHeroScene, drawBurstCutIn, drawEnemy, getEnemySprite } from './sprites.js';
@@ -476,7 +477,15 @@ function setMeter(id, value, max) {
   el.setAttribute('aria-valuetext', text);
 }
 
+function showHint() {
+  let key = currentHint(game);
+  if (key && window.matchMedia('(pointer: coarse)').matches && I18N.zh[`${key}Touch`]) key += 'Touch';
+  $('hintBox').classList.toggle('hidden', !key);
+  if (key) $('hintBox').textContent = t(key);
+}
+
 function updateHud(data) {
+  showHint();
   setMeter('xpBar', data.xp, data.xpToNext);
   setMeter('hpBar', data.hp, data.maxHp);
   const xpPct = Math.min(100, (data.xp / Math.max(1, data.xpToNext)) * 100);
@@ -1149,6 +1158,7 @@ function startNewRun(daily = null) {
   $('gameCanvas').focus({ preventScroll: true });
   sound.ensureContext();
   committed = null;
+  startHints(save.records.runs === 0 && save.stats.totalKills === 0);
   if (daily) game.startRun(daily.char.id, mapId, null, daily.rules);
   else {
     const { rules } = DIFFICULTIES.find((d) => d.id === runDifficulty);

@@ -4,7 +4,7 @@ export function setup(){
   const nop=()=>{};const ctx=new Proxy({},{get:(t,k)=>k in t?t[k]:()=>({addColorStop:nop,width:1}),set:(t,k,v)=>(t[k]=v,true)});
   const el=()=>{const l={};return{classList:new CL(),style:{},dataset:{},children:[],disabled:false,set className(v){this.classList.s=new Set(v.split(/\s+/))},set innerHTML(v){this.children=[]},contains(n){return !!n&&this.children.includes(n)},appendChild(c){this.children.push(c)},querySelector(){return this._q??=el()},addEventListener(t,f){(l[t]??=[]).push(f)},click(){if(!this.disabled)(l.click||[]).forEach(f=>f({}))},focus(){document.activeElement=this},attrs:{},setAttribute(k,v){this.attrs[k]=v},querySelectorAll:()=>[],getContext:()=>ctx,width:128,height:128,clientWidth:400,clientHeight:200}};
   const els={};const store={};
-  globalThis.window={innerWidth:1280,innerHeight:720,devicePixelRatio:1,addEventListener:(t,f)=>(wl[t]??=[]).push(f)};
+  globalThis.window={matchMedia:()=>({matches:false,addEventListener(){}}),innerWidth:1280,innerHeight:720,devicePixelRatio:1,addEventListener:(t,f)=>(wl[t]??=[]).push(f)};
   globalThis.document={getElementById:i=>{if(!els[i]){els[i]=el();if(/Modal$/.test(i)||i==='hud')els[i].classList.add('hidden')}return els[i]},querySelectorAll:()=>[],createElement:el,documentElement:{},hidden:false,addEventListener:(t,f)=>(wl['d:'+t]??=[]).push(f)};
   globalThis.localStorage={getItem:k=>store[k]??null,setItem:(k,v)=>store[k]=v};
   globalThis.requestAnimationFrame=()=>1;globalThis.cancelAnimationFrame=nop;globalThis.setTimeout=()=>0;globalThis.clearTimeout=nop;
