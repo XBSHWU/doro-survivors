@@ -260,7 +260,7 @@ export class DoroGame {
     this.pointer.dx = 0;
     this.pointer.dy = 0;
 
-    sound.intenseMode = false;
+    sound.newTune(this.mapId);
     sound.startBgm();
 
     // Initial welcome enemies + interactive map props!
@@ -604,9 +604,18 @@ export class DoroGame {
     if (this.hudTimer <= 0) {
       this.hudTimer = 0.08;
       this._emitHud();
+      sound.energy = this._musicEnergy();
     }
 
     this._openNextDialog();
+  }
+
+  /** Which layers the music plays; bosses and bursts add theirs through intenseMode */
+  _musicEnergy() {
+    if (this.enemies.some((e) => e.queen)) return 4;
+    const crowd = this.enemies.length;
+    if (crowd >= 45 || this.feverTimer > 0) return 2;
+    return crowd >= 14 || this.time > 45 ? 1 : 0;
   }
 
   // Level-ups and chests wait here so they never overwrite each other or a finished run
@@ -734,7 +743,7 @@ export class DoroGame {
   }
 
   _spawnBoss(type) {
-    sound.playBossWarning();
+    sound.playBossEntrance(type);
     sound.intenseMode = true;
     this._spawnEnemy(type, 520);
     if (this.introducedBosses.has(type)) {

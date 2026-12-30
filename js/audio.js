@@ -2,6 +2,8 @@
 // DORO SURVIVORS — Web Audio Synthesizer (SFX + Chiptune BGM)
 // ============================================================
 
+import { playMusicStep } from './music.js';
+
 const MAX_VOICES = 64; // sound effects playing at once
 const BUSY_VOICES = 24; // past this, skip the small, constant sounds
 const MUSIC_LOOKAHEAD = 0.18; // seconds of music booked in advance
@@ -16,7 +18,9 @@ class SoundEngine {
     this.bgmRunning = false;
     this.bgmTimer = null;
     this.bgmStep = 0;
-    this.intenseMode = false;
+    this.intenseMode = false; // a boss is here, or a burst is running
+    this.energy = 0; // how full the battlefield is, see music.js
+    this.tune = 'eden';
     this.lastHitSound = 0;
     this.lastXpSound = 0;
     this.lastExplosion = 0;
@@ -246,6 +250,39 @@ class SoundEngine {
     chord.forEach((n, i) => this.playTone(n, 0.45, 'triangle', 0.09, n * 1.02, 0.12 + i * 0.03));
   }
 
+  /** Every boss announces itself with its own sound */
+  playBossEntrance(type) {
+    if (type === 'alteisen') { // two blasts of a train horn, then the wheels
+      for (const at of [0, 0.5]) for (const f of [311, 370, 466]) this.playTone(f, at ? 0.75 : 0.35, 'sawtooth', 0.05, f * 0.97, at);
+      for (let i = 0; i < 6; i++) this.playNoise(0.1, 0.09, 500, null, 1.1 - i * 0.02 + i * 0.13);
+    } else if (type === 'gravedigger') { // a drill spinning up
+      this.playTone(55, 1.1, 'sawtooth', 0.13, 240);
+      this.playTone(58, 1.1, 'square', 0.06, 251);
+      this.playNoise(0.5, 0.1, 1500, null, 0.7);
+    } else if (type === 'blossom') { // a bell chord that falls open
+      [880, 830.6, 659.25, 622.25, 440].forEach((f, i) => this.playTone(f, 0.9, 'sine', 0.08, f * 0.99, i * 0.16));
+      this.playTone(110, 1.2, 'triangle', 0.13, 55, 0.3);
+    } else if (type === 'chatterbox') { // microphone feedback, then a bass drop
+      this.playTone(700, 0.5, 'sine', 0.07, 2100);
+      for (let i = 0; i < 4; i++) this.playTone(i % 2 ? 660 : 990, 0.07, 'square', 0.06, null, 0.5 + i * 0.08);
+      this.playTone(180, 0.7, 'sawtooth', 0.15, 32, 0.86);
+    } else if (type === 'colossus') { // heavy steps, ice cracking
+      for (let i = 0; i < 3; i++) {
+        this.playTone(90, 0.4, 'sine', 0.2, 32, i * 0.4);
+        this.playNoise(0.2, 0.1, 260, null, i * 0.4);
+        this.playTone(2400 - i * 300, 0.12, 'triangle', 0.045, 1500, 0.12 + i * 0.4);
+      }
+    } else if (type === 'queen') { // a dark organ chord sinking by a half step
+      for (const f of [146.83, 174.61, 220, 293.66]) {
+        this.playTone(f, 0.7, 'sawtooth', 0.055, f);
+        this.playTone(f * 0.944, 1.2, 'sawtooth', 0.055, f * 0.944, 0.6);
+      }
+      this.playTone(73, 1.6, 'sine', 0.2, 37, 0.3);
+    } else {
+      this.playBossWarning();
+    }
+  }
+
   playBossWarning() {
     for (let i = 0; i < 3; i++) {
       this.playTone(480, 0.18, 'sawtooth', 0.1, 320, i * 0.26);
@@ -253,38 +290,28 @@ class SoundEngine {
     }
   }
 
+  /** A new run starts the tune from the top; after a pause it carries on */
+  newTune(map) {
+    this.tune = map;
+    this.bgmStep = 0;
+    this.energy = 0;
+    this.intenseMode = false;
+  }
+
   startBgm() {
     if (this.muted || this.bgmRunning || document.hidden) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     this.bgmRunning = true;
-    this.bgmStep = 0;
     this.nextMusicTime = ctx.currentTime + 0.03;
 
-    // Energetic anime-arcade 16-step synth pattern in D minor / F major
-    const bassLine = [146.83, 146.83, 174.61, 146.83, 196.0, 196.0, 220.0, 174.61];
-    const leadLine = [
-      587.33, 0, 698.46, 783.99, 880.0, 0, 783.99, 698.46,
-      659.25, 0, 587.33, 659.25, 783.99, 880.0, 1046.5, 880.0,
-    ];
-
+    let energy = this.energy;
     const playStep = (delay) => {
       const step = this.bgmStep++;
-      // Bass pulse
-      const bass = bassLine[Math.floor(step / 2) % bassLine.length];
-      if (step % 2 === 0) {
-        this.playTone(bass, 0.12, 'triangle', 0.045, bass * 0.98, delay, this.musicBus);
-      }
-      // Lead arpeggio
-      const lead = leadLine[step % leadLine.length];
-      if (lead > 0) {
-        const mult = this.intenseMode ? 1.122 : 1; // +2 semitones hype during burst/boss
-        this.playTone(lead * mult, 0.1, 'square', 0.022, lead * mult, delay, this.musicBus);
-      }
-      // Hi-hat tick
-      if (step % 2 === 1) {
-        this.playNoise(0.03, 0.015, 5000, this.musicBus, delay);
-      }
+      const wanted = this.intenseMode ? Math.max(3, this.energy) : Math.min(2, this.energy);
+      // Fights kick in on the next beat; other changes wait for the bar to end
+      if (step % 16 === 0 || (wanted >= 3 && step % 4 === 0)) energy = wanted;
+      return playMusicStep(this, step, this.tune, energy, delay);
     };
 
     // The timer only books notes ahead; the audio clock plays them, so a slow frame
@@ -294,8 +321,7 @@ class SoundEngine {
       const now = ctx.currentTime;
       if (this.nextMusicTime < now) this.nextMusicTime = now + 0.02; // fell behind: carry on, do not rush
       while (this.nextMusicTime < now + MUSIC_LOOKAHEAD) {
-        playStep(this.nextMusicTime - now);
-        this.nextMusicTime += this.intenseMode ? 0.135 : 0.165;
+        this.nextMusicTime += playStep(this.nextMusicTime - now);
       }
       this.bgmTimer = setTimeout(tick, 45);
     };
