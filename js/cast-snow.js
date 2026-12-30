@@ -7,7 +7,7 @@ import { cachedSprite, stamp, turnStep } from './sprites.js';
 import { sound } from './audio.js';
 import {
   COLORS, poly, line, paintHeart, bossTypes, createColossusState, calmColossus, moveColossus, platedDamage,
-  updateCrystals, drawGrowing, drawCrystalCue, drawColossusFloor, drawColossusOver, paintColossus,
+  updateCrystals, drawMarkedCrystal, drawColossusFloor, drawColossusOver, paintColossus,
 } from './cast-snow-boss.js';
 
 const TAU = Math.PI * 2;
@@ -346,7 +346,6 @@ export const snowCast = {
 
   drawFloor(ctx, game) {
     drawTrail(ctx, game.castState.trail);
-    for (const pr of game.mapProps) if (pr.kind === 'growing') drawGrowing(ctx, pr);
     for (const e of game.enemies) if (e.type === 'colossus') drawColossusFloor(ctx, e);
   },
 
@@ -355,6 +354,6 @@ export const snowCast = {
       if (e.type === 'skater' && e.own.speed === 0 && e.freezeTimer <= 0 && onScreen(game, e.x, e.y, -40)) drawAim(ctx, e);
       else if (e.type === 'colossus') drawColossusOver(ctx, e, game.time);
     }
-    for (const pr of game.mapProps) if (pr.boss) drawCrystalCue(ctx, pr, game.time);
+    for (const pr of game.mapProps) if (pr.boss) drawMarkedCrystal(ctx, pr, game.time);
   },
 };

@@ -3,7 +3,7 @@
 // ============================================================
 
 import { claimFloor, releaseFloor, onScreen, hurtByHazard, distToSegment } from './cast-tools.js';
-import { drawGlow, cachedSprite, stamp } from './sprites.js';
+import { drawGlow, cachedSprite, stamp, drawMapProp } from './sprites.js';
 import { sound } from './audio.js';
 
 const TAU = Math.PI * 2;
@@ -16,8 +16,8 @@ const { body: BODY, edge: EDGE, frost: FROST, core: CORE, hot: HOT, danger: DANG
 // Spike lanes start clear of its body. From about 66 units out Doro fits between two of them
 const SLAM = { warn: 0.95, lanes: 5, half: 22, from: 62, to: 430, speed: 620, hold: 0.25 };
 const RUN = (SLAM.to - SLAM.from) / SLAM.speed;
-const PLATING = { lasts: 7, takes: 0.2, walk: 0.45, first: 3, every: 13 };
-const CRYSTALS = { count: 3, away: 150, grow: 1.5, apart: [140, 70], inside: 34 };
+const PLATING = { lasts: 7, takes: 0.2, first: 3, every: 13 };
+const CRYSTALS = { count: 3, away: 150, grow: 1.5 };
 const STUN = 2;
 const REST = { slam: 1.9, plating: 1.2, stun: 1 };
 
@@ -56,15 +56,11 @@ export function moveColossus(game, e, dt, { dx, dy, dist, slowMult }) {
   e.vx = 0;
   e.vy = 0;
 
-  if (own.mode === 'walk' || own.mode === 'plated') {
-    const speed = e.speed * slowMult * (own.mode === 'plated' ? PLATING.walk : 1);
+  if (own.mode === 'walk') {
+    const speed = e.speed * slowMult;
     e.vx = (dx / dist) * speed;
     e.vy = (dy / dist) * speed;
     own.walk = (own.walk + dt * speed * 0.075) % TAU;
-    if (own.mode === 'plated') {
-      if (own.timer <= 0) calmColossus(game, e, REST.plating);
-      return;
-    }
     own.armour -= dt;
     if (own.timer <= 0 && onScreen(game, e.x, e.y, e.radius * 0.5)) startAttack(game, e, Math.atan2(dy, dx), dist);
   } else if (own.mode === 'raise') {
@@ -77,7 +73,7 @@ export function moveColossus(game, e, dt, { dx, dy, dist, slowMult }) {
   } else if (own.mode === 'slam') {
     if (own.timer <= 0) calmColossus(game, e);
     else hurtInLanes(game, e);
-  } else if (own.timer <= 0) calmColossus(game, e, REST.stun);
+  } else if (own.timer <= 0) calmColossus(game, e, own.mode === 'plated' ? REST.plating : REST.stun);
 }
 
 function startAttack(game, e, toPlayer, dist) {
@@ -125,16 +121,17 @@ function hurtInLanes(game, e) {
 /** They stand in the ordinary prop list, so its limit of ten counts for them too */
 function raiseCrystals(game, e, toPlayer) {
   const spots = [];
-  for (const apart of CRYSTALS.apart) {
+  // First away from the boss health bar; the second round is for a boss in a corner of the screen
+  for (const [apart, clear] of [[140, 125], [70, 34]]) {
     // From Doro's side outwards: 30°, -30°, 60°, -60°, ... so the first ones are within reach
     for (let i = 0; i < 12 && spots.length < CRYSTALS.count; i++) {
       const a = toPlayer + (i % 2 ? -1 : 1) * (Math.floor(i / 2) + 1) * (TAU / 12);
       const x = e.x + Math.cos(a) * CRYSTALS.away;
       const y = e.y + Math.sin(a) * CRYSTALS.away;
-      if (!onScreen(game, x, y, CRYSTALS.inside)) continue;
+      if (!onScreen(game, x, y, 34) || Math.abs(y - game.camY) > game.height / 2 - clear) continue;
       if (spots.every((s) => Math.hypot(s.x - x, s.y - y) > apart)) spots.push({ x, y });
     }
-    if (spots.length > 1) break; // the second round is for a boss in a corner of the screen
+    if (spots.length > 1) break;
   }
   // Make room by giving up the farthest ordinary crystals
   const p = game.player;
@@ -340,7 +337,7 @@ function drawDizzy(ctx, e, time) {
 const GROW_STEPS = 8;
 
 /** A young crystal pushes out of the ground while the ring round it closes */
-export function drawGrowing(ctx, pr) {
+function drawGrowing(ctx, pr) {
   const step = Math.min(GROW_STEPS, 1 + Math.floor((pr.age / CRYSTALS.grow) * GROW_STEPS));
   stamp(ctx, cachedSprite(`growing|${step}`, 38, (c) => {
     const k = step / GROW_STEPS;
@@ -356,9 +353,10 @@ export function drawGrowing(ctx, pr) {
   }), pr.x, pr.y);
 }
 
-/** White corner marks: walk into this one */
-export function drawCrystalCue(ctx, pr, time) {
-  if (pr.age < CRYSTALS.grow) return;
+/** White corner marks: walk into this one. Drawn over the crowd, which would hide the crystal */
+export function drawMarkedCrystal(ctx, pr, time) {
+  if (pr.age < CRYSTALS.grow) { drawGrowing(ctx, pr); return; }
+  drawMapProp(ctx, pr, time);
   const push = Math.round(Math.sin(time * 7) * 3);
   stamp(ctx, cachedSprite(`crystalCue|${push}`, 42, (c) => {
     const s = 33 + push;
