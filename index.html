@@ -135,13 +135,21 @@
         </div>
       </div>
 
+      <div class="difficulty-row">
+        <div id="difficultyLabel" class="section-label" data-i18n="difficulty">難度</div>
+        <div id="difficultyGrid" class="difficulty-grid" role="radiogroup" aria-labelledby="difficultyLabel"></div>
+      </div>
+
       <div class="title-footer">
         <button id="btnOpenShop" class="btn secondary-btn">
-          <span>🍊</span> <span data-i18n="shopBtn">伊甸橘子商店</span>
+          <span>🍊</span> <span data-i18n="shopBtn">橘子商店</span>
         </button>
         <button id="btnOpenCodex" class="btn ghost-btn codex-trigger">
-          <span>🏆</span> <span data-i18n="codexBtn">成就與超武圖鑑</span>
+          <span>🏆</span> <span data-i18n="codexBtn">成就與圖鑑</span>
           <span id="codexDot" class="notify-dot hidden"></span>
+        </button>
+        <button id="btnOpenDaily" class="btn ghost-btn">
+          <span>📅</span> <span data-i18n="dailyBtn">每日挑戰</span>
         </button>
         <button id="btnStart" class="btn primary-btn">
           <span>⚡</span> <span data-i18n="startBattle">開始出擊！</span>
@@ -150,6 +158,21 @@
 
       <div class="controls-hint" data-i18n="controlsHint">
         WASD / 方向鍵 / 滑鼠拖曳移動 • 空白鍵：全爆裂 FULL BURST • P：暫停 • M：靜音
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== DAILY CHALLENGE ==================== -->
+  <div id="dailyModal" class="overlay hidden">
+    <div class="modal-card daily-card" role="dialog" aria-modal="true" aria-labelledby="dailyModalTitle" tabindex="-1">
+      <h2 id="dailyModalTitle" data-i18n="dailyTitle">今日挑戰</h2>
+      <p class="modal-sub" data-i18n="dailySub"></p>
+      <div id="dailySetup" class="daily-setup"></div>
+      <p id="dailyBest" class="daily-note"></p>
+      <p id="dailyReward" class="daily-note"></p>
+      <div class="modal-actions">
+        <button id="btnDailyStart" class="btn primary-btn" data-i18n="dailyStart">開始挑戰</button>
+        <button id="btnDailyClose" class="btn ghost-btn" data-i18n="shopClose">返回</button>
       </div>
     </div>
   </div>
@@ -179,7 +202,7 @@
     <div class="modal-card codex-card" role="dialog" aria-modal="true" aria-labelledby="codexModalTitle" tabindex="-1">
       <div class="modal-header">
         <div>
-          <h2 id="codexModalTitle" data-i18n="codexTitle">成就與超武圖鑑</h2>
+          <h2 id="codexModalTitle" data-i18n="codexTitle">成就與圖鑑</h2>
           <p class="modal-sub" data-i18n="codexSub">解鎖成就領取橘子幣獎勵，並查看超武進化配方</p>
         </div>
         <div class="shop-coins">🍊 <span id="codexCoins">0</span></div>
@@ -287,6 +310,7 @@
       <div id="summaryBadge" class="summary-badge">RESULT</div>
       <h2 id="summaryTitle">Doro 倒下了...</h2>
       <p id="summarySub" class="modal-sub"></p>
+      <p id="summaryMode" class="modal-sub"></p>
       <p id="summaryAch" class="summary-ach hidden" role="status"></p>
 
       <div class="summary-stats">

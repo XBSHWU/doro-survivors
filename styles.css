@@ -656,6 +656,63 @@ html, body {
   box-shadow: 0 0 18px rgba(56, 239, 219, 0.25);
 }
 
+.difficulty-row {
+  margin-top: 14px;
+}
+
+.difficulty-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.difficulty-card {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1.5px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 7px 12px;
+  cursor: pointer;
+}
+
+.difficulty-card.selected {
+  border-color: var(--gold);
+  background: rgba(255, 159, 28, 0.14);
+}
+
+.difficulty-card.locked {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.daily-card {
+  width: min(460px, 100%);
+}
+
+.daily-setup {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.daily-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.daily-icon {
+  font-size: 24px;
+}
+
+.daily-note {
+  margin: 4px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
 .map-title {
   font-size: 13.5px;
   font-weight: 900;
@@ -940,16 +997,66 @@ html, body {
   }
 }
 
+/* Stays at the bottom of the window, so Start never needs scrolling */
 .title-footer {
+  position: sticky;
+  bottom: calc(-1 * max(16px, env(safe-area-inset-bottom))); /* over the padding of .overlay */
+  z-index: 2;
   display: flex;
   justify-content: center;
   gap: 14px;
-  margin-top: 18px;
-  flex-wrap: wrap;
+  margin: 12px -24px 0;
+  padding: 10px 24px max(12px, env(safe-area-inset-bottom));
+  background: #160f28;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.title-screen {
+  scroll-padding-bottom: 80px;
+}
+
+@media (max-width: 720px) {
+  .title-footer {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  .title-footer .btn {
+    min-width: 0;
+    padding: 7px 2px;
+    font-size: 12px;
+  }
+
+  .title-footer .btn:not(.primary-btn) {
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .title-footer .primary-btn {
+    grid-column: 1 / -1;
+    padding: 10px;
+    font-size: 16px;
+  }
+
+  .title-screen {
+    scroll-padding-bottom: 135px;
+  }
+}
+
+@media (max-height: 480px) and (min-width: 721px) {
+  .title-footer {
+    padding-top: 6px;
+  }
+
+  .title-footer .btn {
+    padding: 7px 14px;
+    font-size: 13px;
+  }
 }
 
 .controls-hint {
-  margin-top: 12px;
+  margin-top: 6px;
   text-align: center;
   font-size: 11.5px;
   color: var(--muted);
@@ -1522,6 +1629,7 @@ html, body {
 .tab-btn:focus-visible,
 .burst-btn:focus-visible,
 .map-card:focus-visible,
+.difficulty-card:focus-visible,
 .char-card:focus-visible,
 .upgrade-card:focus-visible,
 .setting-switch:focus-visible,

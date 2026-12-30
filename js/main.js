@@ -20,12 +20,18 @@ import {
 import { sound } from './audio.js';
 import { drawDoro, drawTitleHeroScene, drawBurstCutIn, getEnemySprite } from './sprites.js';
 import { CASTS } from './casts.js';
+import { DIFFICULTIES, DAILY_REWARD, dailyChallenge, isUnlocked } from './modes.js';
 import { DoroGame } from './game.js';
 
 const save = loadSaveData();
 let lang = save.lang || 'zh';
 let selectedCharId = CHARACTERS[0].id;
 let selectedMapId = MAPS[0].id;
+let selectedDifficulty = 'normal';
+let runDaily = null; // the challenge being played, or null in an ordinary run
+let runDifficulty = 'normal';
+let openBeforeRun = new Set(); // difficulties
+let runNews = []; // what this run opened or paid, for the result screen
 let titleAnimId = null;
 let bannerTimeout = null;
 let cutinTimeout = null;
@@ -158,13 +164,12 @@ window.addEventListener('keyup', (e) => {
 });
 
 /** Make a card act as one radio button in its group: arrows move, Space or Enter picks */
-function setupRadioCard(card, selected, select) {
+function setupRadioCard(grid, card, selected, select) {
   card.setAttribute('role', 'radio');
   card.setAttribute('aria-checked', String(selected));
   card.tabIndex = selected ? 0 : -1;
-  const grid = $(card.classList.contains('map-card') ? 'mapGrid' : 'charGrid');
-  const pick = (index) => {
-    if (index !== null) grid.children[index].click();
+  const pick = (other) => {
+    if (other) other.click();
     else select();
     grid.querySelector('[aria-checked="true"]')?.focus(); // the cards were rebuilt
   };
@@ -173,8 +178,8 @@ function setupRadioCard(card, selected, select) {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     if (!step && e.key !== ' ' && e.key !== 'Enter') return;
     e.preventDefault();
-    const n = grid.children.length;
-    pick(step ? ([...grid.children].indexOf(card) + step + n) % n : null);
+    const cards = [...grid.children].filter((c) => c.getAttribute('aria-disabled') !== 'true');
+    pick(step ? cards.at((cards.indexOf(card) + step) % cards.length) : null);
   });
 }
 
@@ -301,6 +306,7 @@ function applyI18n() {
   });
   renderMapCards();
   renderCharacterCards();
+  renderDaily();
   renderShop();
   renderCodex();
   updateTitleMeta();
@@ -310,6 +316,7 @@ function updateTitleMeta() {
   $('titleCoins').textContent = save.coins;
   $('titleBestTime').textContent = fmtTime(save.bestTime);
   $('titleBestKills').textContent = save.bestKills;
+  renderDifficulties();
   updateCodexDot();
 }
 
@@ -323,13 +330,57 @@ function renderMapCards() {
       <div class="map-title">${m.icon} ${m.name[lang]}</div>
       <div class="map-mech">${m.mechanic[lang]}</div>
     `;
-    setupRadioCard(card, m.id === selectedMapId, () => {
+    setupRadioCard(grid, card, m.id === selectedMapId, () => {
       selectedMapId = m.id;
       sound.playXp();
       renderMapCards();
     });
     grid.appendChild(card);
   });
+}
+
+function renderDifficulties() {
+  if (!isUnlocked(selectedDifficulty, save)) selectedDifficulty = 'normal';
+  const grid = $('difficultyGrid');
+  grid.innerHTML = '';
+  for (const d of DIFFICULTIES) {
+    const open = isUnlocked(d.id, save);
+    const chosen = d.id === selectedDifficulty;
+    const card = document.createElement('div');
+    card.className = `difficulty-card${chosen ? ' selected' : ''}${open ? '' : ' locked'}`;
+    card.innerHTML = `
+      <div class="map-title">${open ? d.icon : '🔒'} ${d.name[lang]}</div>
+      <div class="map-mech">${open ? d.desc[lang] : t(d.id === 'hard' ? 'lockedHard' : 'lockedNightmare')}</div>
+    `;
+    setupRadioCard(grid, card, chosen, () => {
+      if (!open) return;
+      selectedDifficulty = d.id;
+      sound.playXp();
+      renderDifficulties();
+    });
+    if (!open) card.setAttribute('aria-disabled', 'true');
+    grid.appendChild(card);
+  }
+}
+
+function renderDaily() {
+  const { day, map, char, twists } = dailyChallenge();
+  const lines = [
+    [map.icon, map.name, map.mechanic],
+    [WEAPONS[char.startWeapon].icon, char.name, char.title],
+    ...twists.map((w) => [w.icon, w.name, w.desc]),
+  ];
+  $('dailySetup').innerHTML = lines.map(([icon, name, desc]) => `
+    <div class="daily-line">
+      <span class="daily-icon">${icon}</span>
+      <div><div class="ach-name">${name[lang]}</div><div class="ach-desc">${desc[lang]}</div></div>
+    </div>
+  `).join('');
+  const best = save.daily?.day === day ? save.daily : null;
+  $('dailyBest').textContent = best
+    ? t('dailyBest').replace('{result}', best.won ? t('dailyWon') : fmtTime(best.time)).replace('{kills}', best.kills)
+    : t('dailyNone');
+  $('dailyReward').textContent = best?.paid ? t('dailyPaid') : t('dailyReward').replace('{coins}', DAILY_REWARD);
 }
 
 function renderCharacterCards() {
@@ -358,7 +409,7 @@ function renderCharacterCards() {
 
     card.appendChild(preview);
     card.appendChild(info);
-    setupRadioCard(card, c.id === selectedCharId, () => {
+    setupRadioCard(grid, card, c.id === selectedCharId, () => {
       selectedCharId = c.id;
       sound.playXp();
       renderCharacterCards();
@@ -789,6 +840,21 @@ function renderBestiary() {
 }
 
 // ==================== SUMMARY / VICTORY / PAUSE ====================
+/** Inside changeSave: keeps the best run of the day and pays its first win */
+function recordDaily({ victory, kills, time }) {
+  const { day } = runDaily;
+  if (save.daily && save.daily.day > day) return; // a newer day was played in another tab
+  const old = save.daily?.day === day ? save.daily : null;
+  const better = !old || (victory !== old.won ? victory : (victory ? kills > old.kills : time > old.time));
+  const best = better ? { day, won: victory, kills, time } : { ...old };
+  best.paid = !!old?.paid;
+  if (victory && !best.paid) {
+    best.paid = true;
+    save.coins += DAILY_REWARD;
+  }
+  save.daily = best;
+}
+
 function commitRunRecords(summary) {
   // A run that goes endless is summarised twice; bank only what is new
   const coins = summary.coinsEarned - committed.coins;
@@ -800,6 +866,8 @@ function commitRunRecords(summary) {
     if (summary.coinsEarned > save.stats.maxCoinsRun) save.stats.maxCoinsRun = summary.coinsEarned;
     if (summary.time > save.bestTime) save.bestTime = summary.time;
     if (summary.kills > save.bestKills) save.bestKills = summary.kills;
+    if (runDaily) recordDaily(summary);
+    else if (summary.victory && !save.difficultiesWon.includes(runDifficulty)) save.difficultiesWon.push(runDifficulty);
     if (summary.mapId && !save.stats.mapsPlayed.includes(summary.mapId)) {
       save.stats.mapsPlayed.push(summary.mapId);
     }
@@ -808,7 +876,18 @@ function commitRunRecords(summary) {
 }
 
 function openSummaryModal(summary, isVictory) {
+  const paid = () => !!runDaily && save.daily?.day === runDaily.day && save.daily.paid;
+  const openLevels = () => DIFFICULTIES.filter((d) => isUnlocked(d.id, save));
+  const paidBefore = paid();
   commitRunRecords(summary);
+  if (paid() && !paidBefore) runNews.push(t('dailyBonus').replace('{coins}', DAILY_REWARD));
+  for (const d of openLevels()) {
+    if (openBeforeRun.has(d.id)) continue;
+    openBeforeRun.add(d.id);
+    runNews.push(t('unlockedDifficulty').replace('{name}', d.name[lang]));
+  }
+  const level = DIFFICULTIES.find((d) => d.id === runDifficulty);
+  $('summaryMode').textContent = [runDaily ? `📅 ${t('dailyTitle')}` : `${level.icon} ${level.name[lang]}`, ...runNews].join('　');
 
   const reached = ACHIEVEMENTS.filter((a) => a.check(save) && !unlockedBeforeRun.has(a.id));
   const names = reached.map((a) => a.name[lang]).join(lang === 'zh' ? '、' : ', ');
@@ -931,10 +1010,15 @@ for (const [id, key] of Object.entries(SETTING_SWITCHES)) {
   });
 }
 
-function startNewRun() {
+/** daily: today's challenge, or null for a run with the choices of the title screen */
+function startNewRun(daily = null) {
   syncSave();
+  runDaily = daily;
+  runDifficulty = daily ? 'normal' : selectedDifficulty;
+  runNews = [];
+  openBeforeRun = new Set(DIFFICULTIES.filter((d) => isUnlocked(d.id, save)).map((d) => d.id));
   unlockedBeforeRun = new Set(ACHIEVEMENTS.filter((a) => a.check(save)).map((a) => a.id));
-  const mapId = selectedMapId;
+  const mapId = daily ? daily.map.id : selectedMapId;
   changeSave(() => {
     if (save.stats.mapsPlayed.includes(mapId)) return false;
     save.stats.mapsPlayed.push(mapId);
@@ -945,7 +1029,11 @@ function startNewRun() {
   $('gameCanvas').focus({ preventScroll: true });
   sound.ensureContext();
   committed = { coins: 0, kills: 0 };
-  game.startRun(selectedCharId, mapId, { ...save.upgrades }); // a copy: another tab may shop meanwhile
+  if (daily) game.startRun(daily.char.id, mapId, null, daily.rules);
+  else {
+    const { rules } = DIFFICULTIES.find((d) => d.id === runDifficulty);
+    game.startRun(selectedCharId, mapId, { ...save.upgrades }, rules); // a copy: another tab may shop meanwhile
+  }
 }
 
 function returnToTitle() {
@@ -960,7 +1048,10 @@ function returnToTitle() {
 }
 
 // ==================== WIRE UP EVENTS ====================
-$('btnStart').addEventListener('click', startNewRun);
+$('btnStart').addEventListener('click', () => startNewRun());
+$('btnOpenDaily').addEventListener('click', () => { renderDaily(); showDialog('dailyModal'); });
+$('btnDailyClose').addEventListener('click', () => hideDialog('dailyModal'));
+$('btnDailyStart').addEventListener('click', () => startNewRun(dailyChallenge()));
 
 $('btnOpenShop').addEventListener('click', () => { renderShop(); showDialog('shopModal'); });
 $('btnShopClose').addEventListener('click', () => hideDialog('shopModal'));
@@ -1050,13 +1141,13 @@ window.addEventListener('pagehide', bankUnfinishedRun);
 // Leaving mid-run still keeps what was earned
 $('btnRestartPause').addEventListener('click', () => {
   commitRunRecords(game.getRunSummary());
-  startNewRun();
+  startNewRun(runDaily);
 });
 $('btnQuitTitle').addEventListener('click', () => {
   commitRunRecords(game.getRunSummary());
   returnToTitle();
 });
-$('btnPlayAgain').addEventListener('click', startNewRun);
+$('btnPlayAgain').addEventListener('click', () => startNewRun(runDaily));
 $('btnSummaryTitle').addEventListener('click', returnToTitle);
 $('btnEndless').addEventListener('click', () => {
   hideDialog('summaryModal');

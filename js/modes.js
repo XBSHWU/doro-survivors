@@ -28,7 +28,7 @@ export const DAILY_REWARD = 150;
 // One twist helps and one hurts, so no day is hopeless
 const HELPS = [
   { icon: '🗡️', name: { zh: '火力全開', en: 'Firepower' }, desc: { zh: '傷害 +40%', en: '+40% damage' }, rules: { might: 1.4 } },
-  { icon: '⚡', name: { zh: '爆裂狂熱', en: 'Burst Craze' }, desc: { zh: '爆裂充能 ×2', en: 'Burst charges twice as fast' }, rules: { burstRate: 2 } },
+  { icon: '💥', name: { zh: '爆裂狂熱', en: 'Burst Craze' }, desc: { zh: '爆裂充能 ×2', en: 'Burst charges twice as fast' }, rules: { burstRate: 2 } },
   { icon: '🐾', name: { zh: '順風', en: 'Tailwind' }, desc: { zh: '移動速度 +20%', en: '+20% move speed' }, rules: { moveSpeed: 1.2 } },
   { icon: '📘', name: { zh: '速成班', en: 'Crash Course' }, desc: { zh: '經驗 +35%', en: '+35% XP' }, rules: { xp: 1.35 } },
 ];
