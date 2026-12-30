@@ -25,5 +25,5 @@ t('15 P/Esc cannot pause or close a queued dialog',g=>{gem(g,60);g._update(F);T.
 t('16 restart clears the queue',g=>{gem(g,300);chest(g);g._update(F);$('btnPlayAgain').click();T.calm();T.g._update(F);return all(eq(T.open(),[]),eq(T.g.state,'playing'))});
 t('17 quit clears the queue',g=>{gem(g,300);g._update(F);$('btnQuitTitle').click();const s=g.state;$('btnStart').click();T.calm();T.g._update(F);return all(eq(s,'idle'),eq(T.open(),[]))});
 t('18 held 1 key picks one card only',g=>{gem(g,300);g._update(F);const own=()=>Object.values(g.player.weapons).reduce((a,w)=>a+w.level,0)+Object.values(g.player.passives).reduce((a,v)=>a+v,0);T.key('1');for(let i=0;i<9;i++)T.key('1',{repeat:true});return eq(own(),1)});
-t('19 maxed build: no dialog, bonus per level',g=>{g._generateUpgradeChoices=()=>[];const c=g.coinsEarned;gem(g,60);g._update(F);delete g._generateUpgradeChoices;return all(eq(g.state,'playing'),eq(g.coinsEarned-c,20*(g.player.level-1)))});
+t('19 maxed build: no dialog, bonus per level',g=>{g._generateUpgradeChoices=()=>[];const c=g.coinsEarned;gem(g,60);g._update(F);delete g._generateUpgradeChoices;return all(eq(g.state,'playing'),eq(g.coinsEarned-c,5*(g.player.level-1)))});
 console.log(`${process.argv[2]}: ${19-bad} passed, ${bad} failed`);

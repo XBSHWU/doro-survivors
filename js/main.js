@@ -20,7 +20,7 @@ import {
 import { sound } from './audio.js';
 import { drawDoro, drawTitleHeroScene, drawBurstCutIn, drawEnemy, getEnemySprite } from './sprites.js';
 import { CASTS } from './casts.js';
-import { DIFFICULTIES, DAILY_REWARD, dailyChallenge, isUnlocked } from './modes.js';
+import { DIFFICULTIES, DAILY_REWARD, dailyChallenge, dayKey, isUnlocked } from './modes.js';
 import { DoroGame } from './game.js';
 
 const save = loadSaveData();
@@ -31,6 +31,8 @@ let selectedDifficulty = 'normal';
 let runDaily = null; // the challenge being played, or null in an ordinary run
 let runDifficulty = 'normal';
 let openBeforeRun = new Set(); // difficulties
+let paidBeforeRun = false; // today's reward
+let shownDaily = null; // midnight must not swap the challenge after it was read
 let runNews = []; // what this run opened or paid, for the result screen
 let titleAnimId = null;
 let bannerTimeout = null;
@@ -342,6 +344,7 @@ function renderMapCards() {
 function renderDifficulties() {
   if (!isUnlocked(selectedDifficulty, save)) selectedDifficulty = 'normal';
   const grid = $('difficultyGrid');
+  const hadFocus = grid.contains(document.activeElement);
   grid.innerHTML = '';
   for (const d of DIFFICULTIES) {
     const open = isUnlocked(d.id, save);
@@ -361,10 +364,12 @@ function renderDifficulties() {
     if (!open) card.setAttribute('aria-disabled', 'true');
     grid.appendChild(card);
   }
+  if (hadFocus) grid.querySelector('[aria-checked="true"]').focus({ preventScroll: true });
 }
 
 function renderDaily() {
-  const { day, map, char, twists } = dailyChallenge();
+  shownDaily = dailyChallenge();
+  const { day, map, char, twists } = shownDaily;
   const lines = [
     [map.icon, map.name, map.mechanic],
     [WEAPONS[char.startWeapon].icon, char.name, char.title],
@@ -850,7 +855,8 @@ function renderBestiary() {
 /** Inside changeSave: keeps the best run of the day and pays its first win */
 function recordDaily({ victory, kills, time }) {
   const { day } = runDaily;
-  if (save.daily && save.daily.day > day) return; // a newer day was played in another tab
+  // A newer day was played in another tab; further ahead, the clock was wrong that day
+  if (save.daily?.day > day && save.daily.day <= dayKey(new Date(Date.now() + 864e5))) return;
   const old = save.daily?.day === day ? save.daily : null;
   const better = !old || (victory !== old.won ? victory : (victory ? kills > old.kills : time > old.time));
   const best = better ? { day, won: victory, kills, time } : { ...old };
@@ -882,12 +888,15 @@ function commitRunRecords(summary) {
   updateTitleMeta();
 }
 
+const isDailyPaid = () => !!runDaily && save.daily?.day === runDaily.day && save.daily.paid;
+
 function openSummaryModal(summary, isVictory) {
-  const paid = () => !!runDaily && save.daily?.day === runDaily.day && save.daily.paid;
   const openLevels = () => DIFFICULTIES.filter((d) => isUnlocked(d.id, save));
-  const paidBefore = paid();
   commitRunRecords(summary);
-  if (paid() && !paidBefore) runNews.push(t('dailyBonus').replace('{coins}', DAILY_REWARD));
+  if (isDailyPaid() && !paidBeforeRun) {
+    paidBeforeRun = true;
+    runNews.push(t('dailyBonus').replace('{coins}', DAILY_REWARD));
+  }
   for (const d of openLevels()) {
     if (openBeforeRun.has(d.id)) continue;
     openBeforeRun.add(d.id);
@@ -1046,6 +1055,7 @@ function startNewRun(daily = null) {
   runDaily = daily;
   runDifficulty = daily ? 'normal' : selectedDifficulty;
   runNews = [];
+  paidBeforeRun = isDailyPaid();
   openBeforeRun = new Set(DIFFICULTIES.filter((d) => isUnlocked(d.id, save)).map((d) => d.id));
   unlockedBeforeRun = new Set(ACHIEVEMENTS.filter((a) => a.check(save)).map((a) => a.id));
   const mapId = daily ? daily.map.id : selectedMapId;
@@ -1081,7 +1091,7 @@ function returnToTitle() {
 $('btnStart').addEventListener('click', () => startNewRun());
 $('btnOpenDaily').addEventListener('click', () => { renderDaily(); showDialog('dailyModal'); });
 $('btnDailyClose').addEventListener('click', () => hideDialog('dailyModal'));
-$('btnDailyStart').addEventListener('click', () => startNewRun(dailyChallenge()));
+$('btnDailyStart').addEventListener('click', () => startNewRun(shownDaily));
 
 $('btnOpenShop').addEventListener('click', () => { renderShop(); showDialog('shopModal'); });
 $('btnShopClose').addEventListener('click', () => hideDialog('shopModal'));
@@ -1200,13 +1210,11 @@ startTitleAnimation();
 
 // ==================== OFFLINE PLAY ====================
 if ('serviceWorker' in navigator) {
-  const worker = navigator.serviceWorker;
-  if (!worker.controller) {
-    // First visit: these files came before the worker was there to keep a copy
-    worker.addEventListener('controllerchange', () => {
-      const own = performance.getEntriesByType('resource').map((r) => r.name).filter((url) => url.startsWith(location.origin));
-      for (const url of [location.href, ...own]) fetch(url).catch(() => {});
-    }, { once: true });
-  }
-  worker.register('sw.js').catch(() => {}); // private windows may refuse; the game plays on online
+  const { serviceWorker } = navigator;
+  serviceWorker.register('sw.js').catch(() => {}); // private windows may refuse; the game plays on online
+  serviceWorker.ready.then(({ active, scope }) => setTimeout(() => {
+    const loaded = performance.getEntriesByType('resource').map((r) => r.name.split(/[?#]/)[0]);
+    const icons = ['manifest.webmanifest', 'icons/icon-192.png'].map((file) => scope + file);
+    active.postMessage({ keep: [...new Set([scope, ...icons, ...loaded.filter((url) => url.startsWith(scope) && !url.endsWith('/sw.js'))])] });
+  }, 1500)); // after the title screen has settled
 }
