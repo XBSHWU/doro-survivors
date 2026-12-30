@@ -1,5 +1,5 @@
 // ============================================================
-// DORO SURVIVORS 2.0 — Config: 6 Doros, 9 Weapons, 3 Maps, Bosses & Achievements
+// DORO SURVIVORS 2.0 — Config: 6 Doros, 11 Weapons, 3 Maps, Bosses & Achievements
 // ============================================================
 
 export const I18N = {
@@ -479,6 +479,20 @@ export const PASSIVES = {
     name: { zh: '橘香磁鐵', en: 'Citrus Magnet' },
     desc: { zh: '每級擴大經驗吸取範圍 +32%', en: '+32% Pickup Range per level' },
   },
+  rind: {
+    id: 'rind',
+    icon: '🛡️',
+    maxLevel: 5,
+    name: { zh: '厚橘皮護甲', en: 'Thick Rind' },
+    desc: { zh: '每級減少受到的傷害 5%', en: '-5% Damage Taken per level' },
+  },
+  clover: {
+    id: 'clover',
+    icon: '🍀',
+    maxLevel: 5,
+    name: { zh: '幸運草', en: 'Lucky Clover' },
+    desc: { zh: '每級增加暴擊率 +5% 與暴擊傷害 +10%', en: '+5% Crit Chance & +10% Crit Damage per level' },
+  },
 };
 
 export const WEAPONS = {
@@ -670,6 +684,49 @@ export const WEAPONS = {
     levelTips: {
       zh: ['部署 1 座 Doro 機槍砲台', '子彈傷害 +27%，射速提升', '同時存在砲台上限 +1', '子彈傷害 +18%，射速提升', '子彈穿透力 +1', '砲台上限 +1，持續更久', '子彈傷害 +12%，射速提升', '滿級！子彈傷害 +10%，可與【橘子提籃】進化'],
       en: ['Deploys 1 Doro Gun Turret', '+27% Bullet damage, faster fire', '+1 Max active turret', '+18% Bullet damage, faster fire', '+1 Bullet pierce', '+1 Max turret, longer duration', '+12% Bullet damage, faster fire', 'MAX! +10% Bullet damage. Evolves with Orange Basket'],
+    },
+  },
+  // The numbers of the next two are in weapons-extra.js
+  peel: {
+    id: 'peel',
+    icon: '🌙',
+    evolvedIcon: '🪐',
+    maxLevel: 8,
+    synergyPassive: 'rind',
+    name: { zh: '橘皮迴力鏢', en: 'Peel Boomerang' },
+    evolvedName: { zh: '土星橘環', en: 'Saturn Peel' },
+    desc: {
+      zh: '擲出彎彎的橘皮，貫穿敵人後飛回 Doro 手中，去程和回程各命中一次！',
+      en: 'Throws a curved peel that cuts through everyone, then flies back to Doro and hits again!',
+    },
+    evolvedDesc: {
+      zh: '【超武】巨大的橘皮星環飛到敵人身上，緊貼著連續切割，再飛回來！',
+      en: '[EVOLVED] Giant rings of peel cling to enemies, grind away, then fly home!',
+    },
+    levelTips: {
+      zh: ['擲出 1 片會飛回來的橘皮', '傷害 +30%', '橘皮數量 +1', '橘皮更大，飛得更遠', '回程傷害 +50%', '橘皮數量 +1', '傷害 +25%，冷卻縮短', '滿級！橘皮數量 +1，可與【厚橘皮護甲】進化'],
+      en: ['Throws 1 peel that flies back', '+30% Damage', '+1 Peel', 'Bigger peels, longer flight', '+50% Damage on the way back', '+1 Peel', '+25% Damage, lower cooldown', 'MAX! +1 Peel. Evolves with Thick Rind'],
+    },
+  },
+  battery: {
+    id: 'battery',
+    icon: '🔋',
+    evolvedIcon: '🌩️',
+    maxLevel: 8,
+    synergyPassive: 'clover',
+    name: { zh: '橘子電池', en: 'Citrus Battery' },
+    evolvedName: { zh: '百萬伏特果園', en: 'Megavolt Orchard' },
+    desc: {
+      zh: '插上電極的橘子放出電弧，在敵人之間連續跳躍。附近沒有別人時，會以一半傷害重複電擊同一個敵人。',
+      en: 'An orange with two metal pins. Its bolt jumps from enemy to enemy, or strikes the same one again for half damage when nobody else is near.',
+    },
+    evolvedDesc: {
+      zh: '【超武】三道青色雷電橫掃敵群，每道最後都會炸開！',
+      en: '[EVOLVED] Three cyan bolts race through the crowd, and each ends in an explosion!',
+    },
+    levelTips: {
+      zh: ['1 道電弧，連續電擊 3 次', '每道電擊次數 +1', '傷害 +30%', '電擊次數 +1，跳得更遠', '電弧數量 +1', '電擊次數 +1，附帶減速', '傷害 +25%，冷卻縮短', '滿級！電擊次數 +2，可與【幸運草】進化'],
+      en: ['1 bolt that strikes 3 times', '+1 Strike per bolt', '+30% Damage', '+1 Strike, longer jumps', '+1 Bolt', '+1 Strike, slows enemies', '+25% Damage, lower cooldown', 'MAX! +2 Strikes. Evolves with Lucky Clover'],
     },
   },
 };

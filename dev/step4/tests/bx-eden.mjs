@@ -4,7 +4,7 @@ globalThis.V=JSON.parse(process.env.V||'{"from":9,"a":0,"q":0,"b":0}');const PAC
 const noc=()=>new Proxy({},{get:()=>()=>({addColorStop(){}})});
 globalThis.window={innerWidth:1280,innerHeight:720,devicePixelRatio:1,addEventListener(){}};globalThis.document={addEventListener(){},createElement:()=>({getContext:noc})};globalThis.requestAnimationFrame=()=>1;
 const {DoroGame}=await import(dir+'/game.js');const cfg=await import(dir+'/config.js');const {sound}=await import(dir+'/audio.js');sound.muted=true;
-const META={none:{},half:{might:2,maxHp:2,speed:2,xpGain:2,rerolls:1},max:{might:5,maxHp:5,speed:5,xpGain:5,rerolls:3,revive:1}};
+const META={none:{},half:{might:2,maxHp:2,speed:2,xpGain:2,rerolls:1},max:{might:5,maxHp:5,speed:5,xpGain:5,rerolls:3,revive:1},full:{might:5,maxHp:5,speed:5,xpGain:5,rerolls:3,revive:1,bans:3,preheat:3,bossHunter:5,sweetTooth:5,fourth:1}};
 const D=[[0,0]];for(let i=0;i<12;i++)D.push([Math.cos(i*Math.PI/6),Math.sin(i*Math.PI/6)]);
 function steer(g){const p=g.player,sp=g.getStats().speed,T=.4;let best=-1e9,bd=D[0];
  const E=g.enemies.filter(e=>Math.abs(e.x-p.x)<260&&Math.abs(e.y-p.y)<260&&e.freezeTimer<=0),B=g.enemyBullets.filter(b=>Math.abs(b.x-p.x)<240&&Math.abs(b.y-p.y)<240);
@@ -29,6 +29,6 @@ while(Date.now()-t0<secs*1000){const char=process.env.CH||cfg.CHARACTERS[n%6].id
   if(g.player.burstCharge>=100)g.tryTriggerFullBurst();g._update(dt);{const b=Math.floor(g.time/15);const k=PACE[b]??={n:0,on:0,near:0,kills:0,lv:0,hp:0,quiet:0};k.n++;let on=0,near=0;for(const e of g.enemies){const x=Math.abs(e.x-g.player.x),y=Math.abs(e.y-g.player.y);if(x<640&&y<360)on++;if(Math.hypot(x,y)<200)near++}k.on+=on;k.near+=near;if(on<4)k.quiet++;k.kills+=g.kills-(g._k||0);g._k=g.kills;k.lv+=g.player.level;k.hp+=g.player.hp/g.player.maxHp}
   if(pend&&g.state==='modal'){const c=choose(g,pend);pend=null;g.applyChoice(c)}else if(g.state==='modal')g.resume();
   if(ev==='won'){if(!endless){end='won';break}ev=null;g.enterEndlessMode()}if(ev==='died'){end='died';break}}
- appendFileSync(out,JSON.stringify({meta,char,end,t:Math.round(g.time),lvl:g.player.level,hurt:Math.round(hurt),maxHp:g.player.maxHp,q:queens.map(q=>({t:Math.round(q.t),hp:q.hp,len:q.end?+(q.end-q.t).toFixed(1):null,ph:q.ph,endless:q.endless}))})+'\n')}
+ appendFileSync(out,JSON.stringify({dbw:g.damageByWeapon,wl:Object.fromEntries(Object.entries(g.player.weapons).map(([k,w])=>[k,w.evolved?9:w.level])),pl:g.player.passives,meta,char,end,t:Math.round(g.time),lvl:g.player.level,hurt:Math.round(hurt),maxHp:g.player.maxHp,q:queens.map(q=>({t:Math.round(q.t),hp:q.hp,len:q.end?+(q.end-q.t).toFixed(1):null,ph:q.ph,endless:q.endless}))})+'\n')}
 
 for(const[b,k]of Object.entries(PACE))if(b%2===0&&b<=22)console.log(String(b*15).padStart(4)+'s','on screen',(k.on/k.n).toFixed(0).padStart(3),'near',(k.near/k.n).toFixed(1).padStart(5),'kills/s',(k.kills/k.n*30).toFixed(1).padStart(5),'level',(k.lv/k.n).toFixed(1).padStart(5),'hp',(k.hp/k.n*100).toFixed(0)+'%','almost empty',(k.quiet/k.n*100).toFixed(0)+'%')

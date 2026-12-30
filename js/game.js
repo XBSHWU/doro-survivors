@@ -22,6 +22,7 @@ import { Effects, drawBossTitleCard } from './effects.js';
 import { BURST_TIME, startBurst, updateBurst, drawBurst, burstSpeed, isDashing } from './bursts.js';
 import { CASTS } from './casts.js';
 import { NORMAL_RULES } from './modes.js';
+import { createExtraWeapons, updateExtraWeapons, drawExtraWeapons } from './weapons-extra.js';
 import { QUEEN_PHASE_AT, createQueenState, limitQueenDamage, updateQueen } from './queen.js';
 
 const MAX_ENEMIES = 260;
@@ -29,6 +30,11 @@ const MAX_GEMS = 280;
 const MAX_PICKUPS = 60; // chests are never removed
 const MAX_PARTICLES = 320;
 const MAX_DAMAGE_NUMS = 90;
+const MAX_SLOTS = 6; // weapons, and as many passives
+
+// How readily a level-up offers each kind of card. `partner` is a passive that a weapon in
+// hand still needs. Measured, so that evolutions come as often as with fewer things to find
+const OFFER = { weaponLevel: 1.8, newWeapon: 0.7, passiveLevel: 1, partner: 1.6, newPassive: 0.4 };
 
 const BOSS_INTRO_TIME = 1.7; // seconds the battle waits while a boss arrives
 const BOSS_LANDING = 0.5;
@@ -44,7 +50,7 @@ const SLOW_FRAME = 1 / 42;
 const HEAVY_TYPES = new Set(['shield', 'artillery', 'thief']);
 const CORPSE_STYLES = {
   orange: 'fly', orbit: 'fly', katana: 'fly', burst: 'fly', bomb: 'fly',
-  beam: 'shatter', meteor: 'shatter',
+  peel: 'fly', beam: 'shatter', meteor: 'shatter', battery: 'shatter',
 };
 
 // Weapons grow much faster than a straight line, so ordinary enemies must too: without this
@@ -237,6 +243,7 @@ export class DoroGame {
     this.meteors = [];
     this.turrets = [];
     this.pools = [];
+    this.extra = createExtraWeapons(); // the boomerang and the battery, see weapons-extra.js
     this.mapProps = [];
     this.gems = [];
     this.pickups = [];
@@ -372,9 +379,12 @@ export class DoroGame {
     const xpMult = (1 + (m.xpGain || 0) * 0.12) * this.rules.xp;
     const burstRate = base.burstRate * (1 + (p.passives.core || 0) * 0.12) * this.rules.burstRate;
     const regen = (p.passives.paws || 0) * 0.5;
-    const critChance = (burst ? 0.35 : 0.14) + (base.critBonus || 0);
+    const luck = p.passives.clover || 0;
+    const critChance = (burst ? 0.35 : 0.14) + (base.critBonus || 0) + luck * 0.05;
+    const critDamage = 1.65 + luck * 0.1;
+    const damageTaken = 1 - (p.passives.rind || 0) * 0.05;
 
-    return { might, speed, cooldownMult, area, magnet, xpMult, burstRate, regen, critChance };
+    return { might, speed, cooldownMult, area, magnet, xpMult, burstRate, regen, critChance, critDamage, damageTaken };
   }
 
   /** For players who would rather not press: waits until it is worth it */
@@ -1031,7 +1041,7 @@ export class DoroGame {
     }
   }
 
-  // ==================== WEAPONS (9 BASE + 9 EVOLVED) ====================
+  // ==================== WEAPONS (11 BASE + 11 EVOLVED) ====================
   _updateWeapons(dt, stats) {
     const p = this.player;
 
@@ -1126,6 +1136,8 @@ export class DoroGame {
         this._deployTurret(w);
       }
     }
+
+    updateExtraWeapons(this, dt, stats);
   }
 
   _findNearestEnemies(count = 1, maxRange = 640, fromX = this.player.x, fromY = this.player.y) {
@@ -1616,9 +1628,10 @@ export class DoroGame {
 
   _damageEnemy(e, rawDamage, weaponId, knockback = 0, angle = 0, extraCrit = 0) {
     if (e.hp <= 0) return;
-    const isCrit = Math.random() < (this.getStats().critChance + extraCrit);
+    const { critChance, critDamage } = this.getStats();
+    const isCrit = Math.random() < critChance + extraCrit;
     if (e.isBoss) rawDamage *= 1 + (this.meta.bossHunter || 0) * 0.06;
-    let dmg = Math.max(1, Math.round(rawDamage * (isCrit ? 1.65 : 1) * (0.92 + Math.random() * 0.16)));
+    let dmg = Math.max(1, Math.round(rawDamage * (isCrit ? critDamage : 1) * (0.92 + Math.random() * 0.16)));
     if (e.queen) dmg = Math.ceil(limitQueenDamage(this, e, dmg));
     if (e.own && this.cast.takeDamage) dmg = Math.ceil(this.cast.takeDamage(this, e, dmg));
     if (dmg <= 0) return;
@@ -1869,7 +1882,7 @@ export class DoroGame {
   _damagePlayer(amount, safeTime = 0.68) {
     const p = this.player;
     if (p.invuln > 0 || this.state !== 'playing') return;
-    p.hp -= Math.round(Math.min(amount, p.maxHp * HARDEST_HIT));
+    p.hp -= Math.round(Math.min(amount, p.maxHp * HARDEST_HIT) * this.getStats().damageTaken);
     p.invuln = safeTime;
     p.hurtFlash = 0.35;
     this.shake = 9;
@@ -2012,6 +2025,11 @@ export class DoroGame {
   _generateUpgradeChoices(count = 3) {
     const p = this.player;
     const pool = [];
+    const passiveRoom = MAX_SLOTS - Object.keys(p.passives).length;
+    const partners = this._missingPartners();
+    // There are more passives than slots: keep one free for every partner still missing,
+    // so whatever is offered here can still evolve
+    const spare = passiveRoom > partners.size;
 
     for (const wid of this.getEvolvableWeapons()) pool.push({ kind: 'evolve', id: wid });
 
@@ -2021,9 +2039,11 @@ export class DoroGame {
         pool.push({ kind: 'weapon', id: wid, nextLevel: p.weapons[wid].level + 1, isNew: false });
       }
     }
-    if (ownedWeaponIds.length < 6) {
+    if (ownedWeaponIds.length < MAX_SLOTS) {
       for (const wid of Object.keys(WEAPONS)) {
-        if (!p.weapons[wid] && !this.banned.has(`weapon ${wid}`)) pool.push({ kind: 'weapon', id: wid, nextLevel: 1, isNew: true });
+        const partner = WEAPONS[wid].synergyPassive;
+        const canEvolve = spare || p.passives[partner] || partners.has(partner);
+        if (!p.weapons[wid] && canEvolve && !this.banned.has(`weapon ${wid}`)) pool.push({ kind: 'weapon', id: wid, nextLevel: 1, isNew: true });
       }
     }
     const ownedPassiveIds = Object.keys(p.passives);
@@ -2032,15 +2052,34 @@ export class DoroGame {
         pool.push({ kind: 'passive', id: pid, nextLevel: p.passives[pid] + 1, isNew: false });
       }
     }
-    if (ownedPassiveIds.length < 6) {
+    if (passiveRoom > 0) {
       for (const pid of Object.keys(PASSIVES)) {
-        if (!p.passives[pid] && !this.banned.has(`passive ${pid}`)) pool.push({ kind: 'passive', id: pid, nextLevel: 1, isNew: true });
+        if (!p.passives[pid] && (spare || partners.has(pid)) && !this.banned.has(`passive ${pid}`)) pool.push({ kind: 'passive', id: pid, nextLevel: 1, isNew: true });
       }
     }
 
     const evolutions = pool.filter((x) => x.kind === 'evolve');
-    const rest = pool.filter((x) => x.kind !== 'evolve').sort(() => Math.random() - 0.5);
+    const weight = (x) => {
+      if (x.kind === 'weapon') return x.isNew ? OFFER.newWeapon : OFFER.weaponLevel;
+      if (!x.isNew) return OFFER.passiveLevel;
+      return partners.has(x.id) ? OFFER.partner : OFFER.newPassive;
+    };
+    const rest = pool.filter((x) => x.kind !== 'evolve')
+      .map((x) => ({ x, order: -Math.log(1 - Math.random()) / weight(x) }))
+      .sort((a, b) => a.order - b.order)
+      .map((o) => o.x);
     return [...evolutions, ...rest].slice(0, count);
+  }
+
+  /** Passives that a weapon in hand still needs in order to evolve, and can still get */
+  _missingPartners() {
+    const p = this.player;
+    const missing = new Set();
+    for (const [id, w] of Object.entries(p.weapons)) {
+      const partner = WEAPONS[id].synergyPassive;
+      if (!w.evolved && !p.passives[partner] && !this.banned.has(`passive ${partner}`)) missing.add(partner);
+    }
+    return missing;
   }
 
   applyChoice(choice) {
@@ -2311,6 +2350,8 @@ export class DoroGame {
         drawBolt(ctx, pr);
       }
     }
+
+    drawExtraWeapons(ctx, this);
 
     // 11. Beams & Meteors
     for (const b of this.beams) {
