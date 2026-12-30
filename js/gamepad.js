@@ -30,14 +30,17 @@ export function setupGamepad({ game, topScreen, togglePause }) {
   let running = false;
   let held = new Set();
   let nextStepAt = 0;
+  let current = -1; // index of the controller used last
+  let inUse = false; // it was used after the keyboard, mouse or finger
 
-  const read = () => {
+  const readAll = () => {
     try {
-      return [...navigator.getGamepads()].find((pad) => pad?.connected && pad.mapping === 'standard') || null;
+      return [...navigator.getGamepads()].filter((pad) => pad?.connected && pad.mapping === 'standard');
     } catch (_) {
-      return null; // not allowed in this frame
+      return []; // not allowed in this frame
     }
   };
+  const touched = (pad) => pad.buttons.some((b) => b.pressed) || pad.axes.some((v) => Math.abs(v) > 0.5);
 
   function press(screen, el) {
     if (screen.classList.contains('arming')) return; // see ignoreStrayClicks()
@@ -83,16 +86,24 @@ export function setupGamepad({ game, topScreen, togglePause }) {
   }
 
   function frame(time) {
-    const pad = read();
-    if (!pad) {
+    const pads = readAll();
+    if (inUse && !pads.some((p) => p.index === current)) {
+      inUse = false;
+      game._autoPause(); // it ran out of battery in the middle of a fight
+    }
+    if (!pads.length) {
       running = false;
       game.stick = null;
       held = new Set();
       document.documentElement.classList.remove('using-gamepad');
-      game._autoPause(); // it ran out of battery in the middle of a fight
       return;
     }
     requestAnimationFrame(frame);
+
+    const mine = pads.find((p) => p.index === current);
+    const pad = (mine && touched(mine) && mine) || pads.find(touched) || mine || pads[0];
+    current = pad.index;
+    if (touched(pad)) inUse = true;
 
     const down = (i) => !!pad.buttons[i]?.pressed;
     let x = (down(15) ? 1 : 0) - (down(14) ? 1 : 0) || pad.axes[0] || 0;
@@ -115,13 +126,17 @@ export function setupGamepad({ game, topScreen, togglePause }) {
   }
 
   const begin = () => {
-    if (running || !read()) return;
+    if (running || !readAll().length) return;
     running = true;
     requestAnimationFrame(frame);
   };
   window.addEventListener('gamepadconnected', begin);
   // The mouse, finger or keyboard takes over again
   for (const type of ['pointerdown', 'keydown']) {
-    window.addEventListener(type, (e) => e.isTrusted && document.documentElement.classList.remove('using-gamepad'));
+    window.addEventListener(type, (e) => {
+      if (!e.isTrusted) return;
+      inUse = false;
+      document.documentElement.classList.remove('using-gamepad');
+    });
   }
 }
