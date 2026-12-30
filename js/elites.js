@@ -80,9 +80,11 @@ export function spawnElite(game, trait, x = null, y = null) {
   if (x === null) game._spawnEnemy(def.type);
   else game._spawnEnemyAt(def.type, x, y);
   const e = game.enemies[game.enemies.length - 1];
-  e.hp = e.maxHp = Math.round(e.maxHp * def.hp);
+  // Harder levels already multiply every enemy; an elite's own extra on top shrinks there
+  const { enemyHp, enemyDamage } = game.rules;
+  e.hp = e.maxHp = Math.round((e.maxHp * def.hp) / Math.max(1, enemyHp) ** 0.7);
   e.speed *= def.speed;
-  e.damage = Math.round(e.damage * def.damage);
+  e.damage = Math.round(e.damage * (1 + (def.damage - 1) / Math.max(1, enemyDamage) ** 2));
   e.radius = def.radius;
   e.mass *= 5;
   e.ranged = false;
