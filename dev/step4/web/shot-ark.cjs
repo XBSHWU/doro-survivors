@@ -1,0 +1,18 @@
+const L=require('./lib.cjs');const out=__dirname+'/shots/';const want=process.argv[2]?.split(',');(async()=>{const b=await L.launch();
+const go=async(n,o)=>{const p=await L.open(b,o);await p.evaluate(()=>document.querySelectorAll('#mapGrid .map-card')[1].click());await p.click('#btnStart');await p.waitForTimeout(150);
+ await p.evaluate(()=>{const g=__game;cancelAnimationFrame(g.rafId);g._loop=()=>{};g._gainXp=()=>{};g._openChest=()=>{};g.player.weapons={};g.time=200;g.eventsTriggered=new Set(['thief1','boss1','fever1','boss_train','swarm1','boss2','fever2','thief2','boss3','tipRider','tipPylon']);g.player.maxHp=g.player.hp=9999;
+  window.crowd=(m)=>{g.enemies=[];g.enemyBullets=[];Object.assign(g.castState,{lane:null,laneTimer:1e9,pairs:[],cuts:[]});g.floorBusyUntil=0;for(let i=0;i<m;i++){const a=i*2.4;g._spawnEnemyAt(['drone','spider','shield','charger','artillery'][i%5],Math.cos(a)*(90+i*7)*Math.min(1,innerWidth/700),Math.sin(a)*(90+i*6))}};
+  window.boss=(next,x,y)=>{g._spawnEnemyAt('chatterbox',x,y);const e=g.enemies.at(-1);e.own.next=next;e.own.timer=0;window.q=e};
+  window.adv=(s,still=true)=>{for(let i=0;i<Math.round(s*60);i++){g.spawnTimer=9e9;g.mapProps=[];g.gems=[];if(still){g.player.x=g.player.y=0}g.player.invuln=9;for(const e of g.enemies)if(!e.isBoss&&!e.own)e.speed=6;g._update(1/60)}g._emitHud();g._render()}});
+ const s=async(k,...f)=>{if(want&&!want.includes(k))return;for(const x of f)await p.evaluate(x,[Math.min(250,o.viewport.width*.24),-150]);await p.waitForTimeout(120);await p.screenshot({path:out+n+'-'+k+'.png'})};
+ await s('lane',()=>{crowd(70);__game.castState.laneTimer=0;adv(.7)});
+ await s('ride',()=>{crowd(70);__game.castState.laneTimer=0;adv(innerWidth>800?2.6:1.9);});
+ await s('pylon',()=>{crowd(70);for(const[x,y]of[[-150,-120],[130,150],[0,-230]])__game._spawnEnemyAt('pylon',x,y);adv(1.3);__game.enemies.find(e=>e.type==='pylon').freezeTimer=1;const w=__game.enemies.filter(e=>e.type==='pylon');__game.castState.laneTimer=0;adv(.5);__game._damageEnemy(w[2],1e9,'orange',0,0);adv(.15)});
+ await s('ringwarn',([X,Y])=>{crowd(70);boss('sing',X,Y);adv(.55)});
+ await s('rings',([X,Y])=>{crowd(70);boss('sing',X,Y);adv(2.4)});
+ await s('laserwarn',([X,Y])=>{crowd(70);boss('laser',X,Y);adv(.75)});
+ await s('laser',([X,Y])=>{crowd(70);boss('laser',X,Y);adv(1.2)});
+ await s('dying',([X,Y])=>{crowd(40);boss('sing',X,Y);adv(2.4);__game._damageEnemy(q,1e9,'orange',0,0);adv(1.6)});
+ console.log(n,p.errs)};
+await Promise.all([go('d',{viewport:{width:1280,height:720}}),go('m',{viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true})]);
+await b.close()})();

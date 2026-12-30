@@ -670,11 +670,6 @@ export const ENEMY_TYPES = {
     name: { zh: '暴君級列車・亞爾特艾森 Mk.VI', en: 'TYRANT TRAIN: ALTEISEN Mk.VI' },
     hp: 2950, speed: 105, damage: 28, radius: 46, xp: 190, color: '#ff9f1c', mass: 45, isBoss: true, bossPattern: 'train',
   },
-  chatterbox: {
-    id: 'chatterbox',
-    name: { zh: '暴君級萊徹・囂嘈魔機', en: 'TYRANT: CHATTERBOX' },
-    hp: 4100, speed: 92, damage: 28, radius: 48, xp: 220, color: '#d90429', mass: 35, isBoss: true, bossPattern: 'barrage',
-  },
   queen: {
     id: 'queen',
     name: { zh: '終極核心・萊徹女王', en: 'FINAL BOSS: RAPTURE QUEEN' },
