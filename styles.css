@@ -734,7 +734,20 @@ html, body {
   padding-right: 4px;
 }
 
-.ach-row, .recipe-row {
+.codex-map {
+  grid-column: 1 / -1;
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--gold);
+}
+
+.enemy-row canvas {
+  width: 60px;
+  height: 60px;
+  flex-shrink: 0;
+}
+
+.ach-row, .recipe-row, .enemy-row {
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 12px;

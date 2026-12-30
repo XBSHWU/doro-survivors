@@ -10,13 +10,16 @@ import {
   PASSIVES,
   META_UPGRADES,
   ACHIEVEMENTS,
+  BESTIARY,
+  ENEMY_TYPES,
   STORAGE_KEY,
   loadSaveData,
   readSaveData,
   writeSaveData,
 } from './config.js';
 import { sound } from './audio.js';
-import { drawDoro, drawTitleHeroScene, drawBurstCutIn } from './sprites.js';
+import { drawDoro, drawTitleHeroScene, drawBurstCutIn, getEnemySprite } from './sprites.js';
+import { CASTS } from './casts.js';
 import { DoroGame } from './game.js';
 
 const save = loadSaveData();
@@ -755,6 +758,36 @@ function renderCodex() {
   });
 }
 
+const PORTRAIT = 60;
+
+/** Drawn when its tab opens: pictures of every enemy are not worth a slower start */
+function renderBestiary() {
+  const panel = $('enemiesPanel');
+  panel.innerHTML = '';
+  for (const map of [...MAPS, null]) {
+    const types = map ? CASTS[map.id].types : ENEMY_TYPES;
+    const title = document.createElement('h3');
+    title.className = 'codex-map';
+    title.textContent = map ? `${map.icon} ${map.name[lang]}` : t('allMaps');
+    panel.appendChild(title);
+
+    for (const { type, name, hint } of BESTIARY[map ? map.id : 'all']) {
+      const row = document.createElement('div');
+      row.className = 'enemy-row';
+      row.innerHTML = `
+        <canvas width="${PORTRAIT * 2}" height="${PORTRAIT * 2}" aria-hidden="true"></canvas>
+        <div class="ach-info">
+          <div class="ach-name">${name[lang]}</div>
+          <div class="ach-desc">${hint[lang]}</div>
+        </div>
+      `;
+      const { normal } = getEnemySprite({ type, radius: types[type].radius, isBoss: !!types[type].isBoss });
+      row.querySelector('canvas').getContext('2d').drawImage(normal, 0, 0, PORTRAIT * 2, PORTRAIT * 2);
+      panel.appendChild(row);
+    }
+  }
+}
+
 // ==================== SUMMARY / VICTORY / PAUSE ====================
 function commitRunRecords(summary) {
   // A run that goes endless is summarised twice; bank only what is new
@@ -943,24 +976,24 @@ $('btnShopReset').addEventListener('click', () => {
   updateTitleMeta();
 });
 
-$('btnOpenCodex').addEventListener('click', () => { renderCodex(); showDialog('codexModal'); });
+const CODEX_TABS = { tabBtnAch: 'achPanel', tabBtnRecipes: 'recipesPanel', tabBtnEnemies: 'enemiesPanel' };
+
+function selectCodexTab(chosen) {
+  if (chosen === 'tabBtnEnemies') renderBestiary();
+  for (const [tab, panel] of Object.entries(CODEX_TABS)) {
+    $(tab).classList.toggle('active', tab === chosen);
+    $(tab).setAttribute('aria-selected', String(tab === chosen));
+    $(panel).classList.toggle('hidden', tab !== chosen);
+  }
+}
+
+$('btnOpenCodex').addEventListener('click', () => {
+  renderCodex();
+  selectCodexTab('tabBtnAch');
+  showDialog('codexModal');
+});
 $('btnCodexClose').addEventListener('click', () => hideDialog('codexModal'));
-$('tabBtnAch').addEventListener('click', () => {
-  $('tabBtnAch').classList.add('active');
-  $('tabBtnRecipes').classList.remove('active');
-  $('achPanel').classList.remove('hidden');
-  $('recipesPanel').classList.add('hidden');
-  $('tabBtnAch').setAttribute('aria-selected', 'true');
-  $('tabBtnRecipes').setAttribute('aria-selected', 'false');
-});
-$('tabBtnRecipes').addEventListener('click', () => {
-  $('tabBtnRecipes').classList.add('active');
-  $('tabBtnAch').classList.remove('active');
-  $('recipesPanel').classList.remove('hidden');
-  $('achPanel').classList.add('hidden');
-  $('tabBtnRecipes').setAttribute('aria-selected', 'true');
-  $('tabBtnAch').setAttribute('aria-selected', 'false');
-});
+for (const tab of Object.keys(CODEX_TABS)) $(tab).addEventListener('click', () => selectCodexTab(tab));
 
 $('btnCustomAvatar').addEventListener('click', () => $('avatarInput').click());
 $('avatarInput').addEventListener('change', (e) => {

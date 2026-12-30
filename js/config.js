@@ -75,6 +75,8 @@ export const I18N = {
     codexSub: '解鎖成就領取橘子幣獎勵，並查看超武進化配方',
     tabAchievements: '成就獎勵',
     tabRecipes: '超武配方',
+    tabEnemies: '敵人圖鑑',
+    allMaps: '每張地圖',
     claimReward: '領取',
     claimed: '已領取',
     bossIncoming: '⚠ 警告：暴君級萊徹接近中 ⚠',
@@ -175,6 +177,8 @@ export const I18N = {
     codexSub: 'Claim Orange Coins from achievements & view Super Weapon recipes',
     tabAchievements: 'Achievements',
     tabRecipes: 'Evo Recipes',
+    tabEnemies: 'Enemies',
+    allMaps: 'Every map',
     claimReward: 'Claim',
     claimed: 'Claimed',
     bossIncoming: '⚠ WARNING: TYRANT-CLASS RAPTURE ⚠',
@@ -588,9 +592,37 @@ export const ACHIEVEMENTS = [
   { id: 'first_evo', icon: '🌟', reward: 80, name: { zh: '超武覺醒', en: 'Super Weapon Awakened' }, desc: { zh: '成功進化任意一把超武', en: 'Evolve any weapon into its Super form' }, check: (s) => s.stats.totalEvolutions >= 1 },
   { id: 'train_killer', icon: '🚂', reward: 120, name: { zh: '列車終結者', en: 'Alteisen Derailer' }, desc: { zh: '擊敗暴君級列車「亞爾特艾森」', en: 'Defeat Tyrant Train Alteisen' }, check: (s) => s.stats.bossesDefeated.includes('alteisen') },
   { id: 'queen_killer', icon: '👑', reward: 200, name: { zh: '失樂園之主', en: 'Ruler of Paradise' }, desc: { zh: '擊敗終極 Boss「萊徹女王」通關', en: 'Defeat Final Boss Rapture Queen' }, check: (s) => s.stats.bossesDefeated.includes('queen') },
+  { id: 'blossom_killer', icon: '🌺', reward: 90, name: { zh: '花季結束', en: 'End of Bloom' }, desc: { zh: '在伊甸擊敗「狂花」', en: 'Defeat Rampant Blossom in Eden' }, check: (s) => s.stats.bossesDefeated.includes('blossom') },
+  { id: 'chatterbox_killer', icon: '📢', reward: 90, name: { zh: '安可取消', en: 'Encore Cancelled' }, desc: { zh: '在方舟擊敗「囂嘈魔機」', en: 'Defeat Chatterbox in the Ark' }, check: (s) => s.stats.bossesDefeated.includes('chatterbox') },
+  { id: 'colossus_killer', icon: '🧊', reward: 90, name: { zh: '破冰者', en: 'Icebreaker' }, desc: { zh: '在雪原擊敗「冰川巨像」', en: 'Defeat Glacier Colossus in the Frostlands' }, check: (s) => s.stats.bossesDefeated.includes('colossus') },
   { id: 'fever_lover', icon: '🍊', reward: 50, name: { zh: '橘子大富翁', en: 'Mandarin Tycoon' }, desc: { zh: '單局獲得 100 枚以上橘子幣', en: 'Earn 100+ Orange Coins in a single run' }, check: (s) => s.stats.maxCoinsRun >= 100 },
   { id: 'map_explorer', icon: '🗺️', reward: 90, name: { zh: '戰場巡禮者', en: 'Battlefield Explorer' }, desc: { zh: '在全部 3 張地圖都出擊過', en: 'Play at least once on all 3 maps' }, check: (s) => s.stats.mapsPlayed.length >= 3 },
 ];
+
+/** Enemies worth explaining in the codex, by map; `all` appear everywhere */
+export const BESTIARY = {
+  eden: [
+    { type: 'bud', name: { zh: '花苞', en: 'Bud' }, hint: { zh: '倒下後約 1 秒爆開，打完就走。', en: 'Bursts about a second after it falls. Kill it and move.' } },
+    { type: 'pollinator', name: { zh: '授粉蛾', en: 'Pollinator' }, hint: { zh: '替綠圈內的敵人補血，優先打掉。', en: 'Heals enemies inside its green ring. Take it out first.' } },
+    { type: 'blossom', name: { zh: '狂花', en: 'Rampant Blossom' }, hint: { zh: '鑽進花瓣之間的空隙；站在她身邊，樹根打不到。', en: 'Slip between the petals. Close beside her, the roots cannot reach.' } },
+  ],
+  ark: [
+    { type: 'rider', name: { zh: '霓虹機車', en: 'Neon Rider' }, hint: { zh: '車道亮起後約 1 秒衝過，往上或往下讓開。', en: 'Races down the lit lane a second later. Step up or down.' } },
+    { type: 'pylon', name: { zh: '電網雙子', en: 'Linked Pylons' }, hint: { zh: '中間的電線會傷人，打掉任一台就斷。', en: 'The wire between them hurts. Destroy either one to cut it.' } },
+    { type: 'chatterbox', name: { zh: '囂嘈魔機', en: 'Chatterbox' }, hint: { zh: '音波環有一個缺口；雷射車道亮起就離開。', en: 'Each sound ring has one gap. Leave the marked laser lanes.' } },
+  ],
+  snow: [
+    { type: 'iceShell', name: { zh: '冰殼兵', en: 'Ice Shell' }, hint: { zh: '冰殼會擋下大部分傷害；冰霜結晶能直接震碎它。', en: 'Its ice soaks up damage. A frost crystal shatters it at once.' } },
+    { type: 'skater', name: { zh: '滑冰者', en: 'Skater' }, hint: { zh: '瞄準後高速滑過，會衝過頭，側身閃開。', en: 'Aims, then slides past at speed. Sidestep and let it overshoot.' } },
+    { type: 'colossus', name: { zh: '冰川巨像', en: 'Glacier Colossus' }, hint: { zh: '站在冰刺之間；披上冰甲時，碰觸發光結晶就能破甲。', en: 'Stand between the spikes. Touch a glowing crystal to break its armour.' } },
+  ],
+  all: [
+    { type: 'thief', name: { zh: '偷橘子怪', en: 'Orange Thief' }, hint: { zh: '繞著你跑，打倒會掉寶箱或補給。', en: 'Circles you. Drops a chest or supplies.' } },
+    { type: 'gravedigger', name: { zh: '掘墓者', en: 'Gravedigger' }, hint: { zh: '第一隻 Boss，會直線衝撞。', en: 'The first boss. Charges in a straight line.' } },
+    { type: 'alteisen', name: { zh: '亞爾特艾森', en: 'Alteisen' }, hint: { zh: '衝刺前會畫出紅線，往旁邊閃，小心側面飛彈。', en: 'A red line shows its charge. Step aside and mind the side missiles.' } },
+    { type: 'queen', name: { zh: '萊徹女王', en: 'Rapture Queen' }, hint: { zh: '三個階段：彈幕、螺旋與援軍、衝刺。撐過去就通關。', en: 'Three phases: rings, spirals with minions, then dashes. Beat her to win.' } },
+  ],
+};
 
 export const ENEMY_TYPES = {
   drone: { id: 'drone', hp: 22, speed: 78, damage: 9, radius: 15, xp: 3, color: '#c92a48', mass: 1 },
