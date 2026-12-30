@@ -18,7 +18,7 @@ import {
   writeSaveData,
 } from './config.js';
 import { sound } from './audio.js';
-import { drawDoro, drawTitleHeroScene, drawBurstCutIn, getEnemySprite } from './sprites.js';
+import { drawDoro, drawTitleHeroScene, drawBurstCutIn, drawEnemy, getEnemySprite } from './sprites.js';
 import { CASTS } from './casts.js';
 import { DIFFICULTIES, DAILY_REWARD, dailyChallenge, isUnlocked } from './modes.js';
 import { DoroGame } from './game.js';
@@ -822,7 +822,7 @@ function renderBestiary() {
     title.textContent = map ? `${map.icon} ${map.name[lang]}` : t('allMaps');
     panel.appendChild(title);
 
-    for (const { type, name, hint } of BESTIARY[map ? map.id : 'all']) {
+    for (const { type, name, hint, look } of BESTIARY[map ? map.id : 'all']) {
       const row = document.createElement('div');
       row.className = 'enemy-row';
       row.innerHTML = `
@@ -832,8 +832,15 @@ function renderBestiary() {
           <div class="ach-desc">${hint[lang]}</div>
         </div>
       `;
-      const { normal } = getEnemySprite({ type, radius: types[type].radius, isBoss: !!types[type].isBoss });
-      row.querySelector('canvas').getContext('2d').drawImage(normal, 0, 0, PORTRAIT * 2, PORTRAIT * 2);
+      const enemy = {
+        type, x: 0, y: 0, vx: 1, vy: 0, radius: types[type].radius, isBoss: !!types[type].isBoss, noShadow: true,
+        seed: 0, hitFlash: 0, freezeTimer: 0, slowTimer: 0, telegraphTimer: 0, ...look,
+      };
+      const ctx = row.querySelector('canvas').getContext('2d');
+      ctx.translate(PORTRAIT, PORTRAIT);
+      const zoom = PORTRAIT / getEnemySprite(enemy).half;
+      ctx.scale(zoom, zoom);
+      drawEnemy(ctx, enemy, 0);
       panel.appendChild(row);
     }
   }

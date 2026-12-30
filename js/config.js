@@ -640,7 +640,7 @@ export const BESTIARY = {
     { type: 'chatterbox', name: { zh: '囂嘈魔機', en: 'Chatterbox' }, hint: { zh: '音波環有一個缺口；雷射車道亮起就離開。', en: 'Each sound ring has one gap. Leave the marked laser lanes.' } },
   ],
   snow: [
-    { type: 'iceShell', name: { zh: '冰殼兵', en: 'Ice Shell' }, hint: { zh: '冰殼會擋下大部分傷害；冰霜結晶能直接震碎它。', en: 'Its ice soaks up damage. A frost crystal shatters it at once.' } },
+    { type: 'iceShell', look: { hp: 1, maxHp: 1, own: { core: 0.4 } }, name: { zh: '冰殼兵', en: 'Ice Shell' }, hint: { zh: '冰殼會擋下大部分傷害；冰霜結晶能直接震碎它。', en: 'Its ice soaks up damage. A frost crystal shatters it at once.' } },
     { type: 'skater', name: { zh: '滑冰者', en: 'Skater' }, hint: { zh: '瞄準後高速滑過，會衝過頭，側身閃開。', en: 'Aims, then slides past at speed. Sidestep and let it overshoot.' } },
     { type: 'colossus', name: { zh: '冰川巨像', en: 'Glacier Colossus' }, hint: { zh: '站在冰刺之間；披上冰甲時，碰觸發光結晶就能破甲。', en: 'Stand between the spikes. Touch a glowing crystal to break its armour.' } },
   ],
