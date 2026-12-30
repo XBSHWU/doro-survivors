@@ -1105,7 +1105,7 @@ export class DoroGame {
   _fireMandarins(w, stats) {
     const p = this.player;
     const count = w.evolved ? 5 : 1 + Math.floor(w.level / 2) + (w.level >= 8 ? 2 : 0);
-    const dmg = (w.evolved ? 62 : 16 + w.level * 6.5) * stats.might;
+    const dmg = (w.evolved ? 72 : 16 + w.level * 6.5) * stats.might;
     const pierce = w.evolved ? 6 : 1 + (w.level >= 3 ? 1 : 0) + (w.level >= 6 ? 1 : 0);
     const speed = w.evolved ? 560 : 420 + w.level * 16;
     const radius = (w.evolved ? 16 : 11) * stats.area;
@@ -1150,7 +1150,7 @@ export class DoroGame {
 
   _checkOrbitHits(w, stats) {
     const orbs = this._getOrbitOrbs(w, stats);
-    const dmg = (w.evolved ? 40 : 13 + w.level * 5.2) * stats.might;
+    const dmg = (w.evolved ? 47 : 13 + w.level * 5.2) * stats.might;
     const now = this.time;
 
     for (const orb of orbs) {
