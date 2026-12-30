@@ -49,6 +49,9 @@ const CORPSE_STYLES = {
 
 // Weapons grow much faster than a straight line, so ordinary enemies must too: without this
 // the screen stands empty from the third minute on. Measured with bots on all three maps.
+// Walking into a boss hurts, but leaves time to get away, and no single hit takes a healthy Doro down
+const BOSS_TOUCH = { damage: 0.7, safeTime: 1.3 };
+const HARDEST_HIT = 0.6; // share of max HP
 const CROWD = { from: 2.5, until: 5, damage: 0.75 };
 
 /** How much more health ordinary enemies have, on top of the steady growth everyone gets */
@@ -1818,7 +1821,8 @@ export class DoroGame {
       e.y += e.vy * dt;
 
       if (dist < e.radius + p.radius - 4 && !e.harmless && !isDashing(this)) {
-        this._damagePlayer(e.damage);
+        if (e.isBoss) this._damagePlayer(e.damage * BOSS_TOUCH.damage, BOSS_TOUCH.safeTime);
+        else this._damagePlayer(e.damage);
       }
     }
 
@@ -1862,11 +1866,11 @@ export class DoroGame {
     }
   }
 
-  _damagePlayer(amount) {
+  _damagePlayer(amount, safeTime = 0.68) {
     const p = this.player;
     if (p.invuln > 0 || this.state !== 'playing') return;
-    p.hp -= Math.round(amount);
-    p.invuln = 0.68;
+    p.hp -= Math.round(Math.min(amount, p.maxHp * HARDEST_HIT));
+    p.invuln = safeTime;
     p.hurtFlash = 0.35;
     this.shake = 9;
     this.screenFlash = 0.35;

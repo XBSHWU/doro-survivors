@@ -8,7 +8,7 @@ while(performance.now()<stop){c.runs++;let s0=0;{const K='doro_survivors_save_v2
  try{for(let f=0;run;f++){if(g.time>540){c.timeUp++;break}
   if(f%40===0){const a=R()*6.28;g.pointer.active=true;g.pointer.dx=Math.cos(a);g.pointer.dy=Math.sin(a)}
   if(R()<.0002){for(let i=0;i<4;i++)g.gems.push({x:g.player.x,y:g.player.y,value:g.player.xpToNext});if(R()<.5)g.pickups.push({kind:'chest',x:g.player.x,y:g.player.y,bob:0})}
-  if(g.endless&&R()<.0006){g.player.revivesLeft=0;g.player.invuln=0;g._damagePlayer(1e9)}
+  if(g.endless&&R()<.0006){g.player.revivesLeft=0;g.player.invuln=0;(g.player.hp=1,g._damagePlayer(1e9))}
   g.tryTriggerFullBurst();if(g.state==='playing')g._advance(1/60);let o;
   while((o=T.open()).length){if(o.length>1){c.twoOpen++;for(const i of o.slice(1))$(i).classList.add('hidden')}
    if(o[0]==='levelUpModal'){if(R()<.1&&!$('btnReroll').disabled&&g.player.rerollsLeft>0){$('btnReroll').click();continue}picks++;if(R()<.1)$('btnSkipHeal').click();else{const k=$('upgradeGrid').children;k[Math.floor(R()*k.length)].click()}}

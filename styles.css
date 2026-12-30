@@ -1369,6 +1369,13 @@ input {
   padding: 4px 8px;
 }
 
+/* Keyboard hints mean nothing on a touch screen */
+@media (pointer: coarse) {
+  .key-hint {
+    display: none;
+  }
+}
+
 .upgrade-key {
   position: absolute;
   bottom: 8px;
@@ -1591,6 +1598,10 @@ input {
 .summary-actions .btn {
   min-width: 0;
   padding-inline: 10px;
+}
+
+#btnSummaryShop {
+  grid-column: 1 / -1;
 }
 
 /* After a defeat there is no endless mode beside it */

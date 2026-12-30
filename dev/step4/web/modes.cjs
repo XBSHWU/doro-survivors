@@ -20,7 +20,7 @@ p=await open(old);ok('old save with a win: hard open, nightmare not',(await card
 await p.click('#btnOpenDaily');await p.waitForTimeout(450);await p.screenshot({path:'md3.png'});const note=await txt(p,'#dailyBest');ok('daily none yet',/還沒/.test(note),note);
 await p.click('#btnDailyStart');await p.waitForTimeout(200);
 ok('daily: no upgrades, own char and map',await p.evaluate(async()=>{const {dailyChallenge}=await import('/js/modes.js');const d=dailyChallenge();return __game.char.id===d.char.id&&__game.mapId===d.map.id&&!__game.player.revivesLeft&&Object.entries(d.rules).every(([k,v])=>__game.rules[k]===v)}));
-await p.evaluate(()=>{__game.time=80;__game.kills=40;__game.player.revivesLeft=0;__game.player.invuln=0;__game._damagePlayer(1e9);for(let i=0;i<400&&__game.state!=='gameover';i++)__game._advance(1/60)});await p.waitForTimeout(400);
+await p.evaluate(()=>{__game.time=80;__game.kills=40;__game.player.revivesLeft=0;__game.player.invuln=0;(__game.player.hp=1,__game._damagePlayer(1e9));for(let i=0;i<400&&__game.state!=='gameover';i++)__game._advance(1/60)});await p.waitForTimeout(400);
 let s=await st(p);ok('loss kept as best, no pay',s.daily&&!s.daily.won&&s.daily.kills===40&&!s.daily.paid,s.daily);const c0=s.coins;
 await p.click('#btnPlayAgain');await p.waitForTimeout(200);await win(p);await p.waitForTimeout(500);s=await st(p);ok('win pays 150 once',s.daily.won&&s.daily.paid&&/150/.test(await txt(p,'#summaryMode')),[s.daily,await txt(p,'#summaryMode')]);
 const runCoins=+(await txt(p,'#sumCoins')).slice(1);ok('coins = run + 150',s.coins===c0+runCoins+150,[c0,runCoins,s.coins]);ok('daily win opens no level',s.difficultiesWon.length===0);

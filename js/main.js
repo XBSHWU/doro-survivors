@@ -965,6 +965,13 @@ function openSummaryModal(summary, isVictory) {
   $('sumKills').textContent = summary.kills;
   $('sumLevel').textContent = summary.level;
   $('sumCoins').textContent = `+${summary.coinsEarned}`;
+  // New players do not know what coins are for: point to the shop once they can buy something
+  const affordable = META_UPGRADES.some((up) => {
+    const lv = save.upgrades[up.id] || 0;
+    return lv < up.maxLevel && save.coins >= up.baseCost + lv * up.costStep;
+  });
+  $('btnSummaryShop').classList.toggle('hidden', !affordable);
+  $('btnSummaryShop').textContent = t('spendCoins').replace('{coins}', save.coins.toLocaleString());
 
   const dpsList = $('dpsList');
   dpsList.innerHTML = '';
@@ -1289,13 +1296,32 @@ $('btnQuitTitle').addEventListener('click', () => {
 });
 $('btnPlayAgain').addEventListener('click', () => startNewRun(runDaily));
 $('btnSummaryTitle').addEventListener('click', returnToTitle);
+$('btnSummaryShop').addEventListener('click', () => {
+  returnToTitle();
+  $('btnOpenShop').click();
+});
 $('btnEndless').addEventListener('click', () => {
   hideDialog('summaryModal');
   game.enterEndlessMode();
 });
-$('btnChestClaim').addEventListener('click', () => {
+function claimChest() {
   hideDialog('chestModal');
   game.resume();
+}
+$('btnChestClaim').addEventListener('click', claimChest);
+
+// Space takes the loot too. It counts from a fresh press to its release: a key still
+// held from a burst must not close the chest, nor this press set off a burst.
+let chestSpace = false;
+window.addEventListener('keydown', (e) => {
+  if (e.key !== ' ' || e.repeat) return;
+  const chest = $('chestModal');
+  chestSpace = document.activeElement === chest.querySelector('.modal-card') && !chest.classList.contains('arming');
+});
+window.addEventListener('keyup', (e) => {
+  if (e.key !== ' ' || !chestSpace) return;
+  chestSpace = false;
+  if (openDialogs[openDialogs.length - 1]?.id === 'chestModal') claimChest();
 });
 
 // Initialize!
