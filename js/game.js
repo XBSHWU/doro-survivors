@@ -68,7 +68,7 @@ export class DoroGame {
     this.lastFrameTime = 0;
     this.customImg = null;
     this.lang = 'zh';
-    this.settings = { shake: true, flash: true, damageNums: true };
+    this.settings = { shake: true, flash: true, damageNums: true, autoBurst: false, vibrate: false };
     this.effects = new Effects();
     this.needsRender = false;
     this.quality = 0; // index into QUALITY_STEPS
@@ -370,6 +370,18 @@ export class DoroGame {
     return { might, speed, cooldownMult, area, magnet, xpMult, burstRate, regen, critChance };
   }
 
+  /** For players who would rather not press: waits until it is worth it */
+  _autoBurst() {
+    const p = this.player;
+    if (!this.settings.autoBurst || p.burstCharge < 100) return;
+    const near = this.enemies.filter((e) => Math.hypot(e.x - p.x, e.y - p.y) < 420);
+    if (near.length >= 8 || near.some((e) => e.isBoss)) this.tryTriggerFullBurst();
+  }
+
+  _buzz(pattern) {
+    if (this.settings.vibrate) navigator.vibrate?.(pattern);
+  }
+
   tryTriggerFullBurst() {
     const p = this.player;
     if (!p || this.bossIntro || p.burstCharge < 100 || p.burstTimer > 0) return false;
@@ -383,6 +395,7 @@ export class DoroGame {
     sound.intenseMode = true;
 
     startBurst(this);
+    this._buzz([30, 40, 60]);
 
     this.cb.onRunEvent?.('burst');
     this.cb.onFullBurst?.(this.char);
@@ -622,6 +635,7 @@ export class DoroGame {
       this.hudTimer = 0.08;
       this._emitHud();
       sound.energy = this._musicEnergy();
+      this._autoBurst();
     }
 
     this._openNextDialog();
@@ -1658,6 +1672,7 @@ export class DoroGame {
       this._freezeFrame(0.12);
       sound.playExplosion(true);
       this.cb.onBanner?.('bossDefeated', 'gold');
+      this._buzz(120);
       this.cb.onRunEvent?.('bossKilled', e.type);
 
       if (!this.enemies.some((o) => o.isBoss) && this.player.burstTimer <= 0) {
@@ -1838,6 +1853,7 @@ export class DoroGame {
     this.screenFlash = 0.35;
     this.screenFlashColor = '#ff1744';
     sound.playPlayerHurt();
+    this._buzz(50);
 
     if (p.hp <= 0) {
       if (p.revivesLeft > 0) {

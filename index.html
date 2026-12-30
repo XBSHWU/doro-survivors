@@ -307,6 +307,25 @@
           <span data-i18n="setDamageNums">傷害數字</span>
           <input type="checkbox" id="setDamageNums" class="setting-switch" />
         </label>
+        <label class="setting-row">
+          <span data-i18n="setAutoBurst">自動發動全爆裂</span>
+          <input type="checkbox" id="setAutoBurst" class="setting-switch" />
+        </label>
+        <label id="vibrateRow" class="setting-row hidden">
+          <span data-i18n="setVibrate">手機震動</span>
+          <input type="checkbox" id="setVibrate" class="setting-switch" />
+        </label>
+      </div>
+      <div id="backupBox" class="backup-box">
+        <h3 data-i18n="backupTitle">存檔備份</h3>
+        <p id="backupMsg" class="daily-note" role="status"></p>
+        <input type="file" id="backupInput" accept=".json,application/json" hidden />
+        <div class="backup-actions">
+          <button id="btnBackupSave" class="btn ghost-btn small-btn" data-i18n="backupSave">下載備份</button>
+          <button id="btnBackupLoad" class="btn ghost-btn small-btn" data-i18n="backupLoad">從備份還原</button>
+          <button id="btnBackupYes" class="btn secondary-btn small-btn hidden" data-i18n="backupYes">確定還原</button>
+          <button id="btnBackupNo" class="btn ghost-btn small-btn hidden" data-i18n="backupNo">取消</button>
+        </div>
       </div>
       <div class="modal-actions center">
         <button id="btnSettingsClose" class="btn primary-btn" data-i18n="settingsClose">完成</button>

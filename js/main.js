@@ -14,6 +14,7 @@ import {
   ENEMY_TYPES,
 } from './config.js';
 import { STORAGE_KEY, loadSaveData, readSaveData, writeSaveData } from './save.js';
+import { downloadBackup, readBackup } from './backup.js';
 import { addToRecords, renderRecords } from './records.js';
 import { sound } from './audio.js';
 import { drawDoro, drawTitleHeroScene, drawBurstCutIn, drawEnemy, getEnemySprite } from './sprites.js';
@@ -1007,12 +1008,12 @@ function toggleMute() {
 
 // ==================== SETTINGS ====================
 const SETTING_SLIDERS = { setMusic: 'music', setSfx: 'sfx' };
-const SETTING_SWITCHES = { setShake: 'shake', setFlash: 'flash', setDamageNums: 'damageNums' };
+const SETTING_SWITCHES = { setShake: 'shake', setFlash: 'flash', setDamageNums: 'damageNums', setAutoBurst: 'autoBurst', setVibrate: 'vibrate' };
 
 function applySettings() {
   const s = save.settings;
   sound.setVolume(s.music / 100, s.sfx / 100);
-  game.settings = { shake: s.shake, flash: s.flash, damageNums: s.damageNums };
+  game.settings = { ...s };
 }
 
 function fillSettings() {
@@ -1023,8 +1024,43 @@ function fillSettings() {
   for (const [id, key] of Object.entries(SETTING_SWITCHES)) $(id).checked = save.settings[key];
 }
 
+let pendingBackup = null; // read from a file, waiting for a yes
+
+function showBackup(message = t('backupNote'), backup = null) {
+  pendingBackup = backup;
+  $('backupMsg').textContent = message;
+  for (const id of ['btnBackupSave', 'btnBackupLoad']) $(id).classList.toggle('hidden', !!backup);
+  for (const id of ['btnBackupYes', 'btnBackupNo']) $(id).classList.toggle('hidden', !backup);
+}
+
+$('btnBackupSave').addEventListener('click', () => {
+  syncSave();
+  downloadBackup(save);
+});
+$('btnBackupLoad').addEventListener('click', () => $('backupInput').click());
+$('backupInput').addEventListener('change', async () => {
+  const backup = await readBackup($('backupInput').files[0]);
+  $('backupInput').value = ''; // the same file can be chosen again
+  if (!backup) {
+    showBackup(t('backupBad'));
+    return;
+  }
+  showBackup(t('backupAsk').replace('{day}', backup.savedOn).replace('{coins}', backup.save.coins).replace('{wins}', backup.save.records.wins), backup);
+  $('btnBackupNo').focus();
+});
+$('btnBackupNo').addEventListener('click', () => {
+  showBackup();
+  $('btnBackupLoad').focus();
+});
+$('btnBackupYes').addEventListener('click', () => {
+  if (writeSaveData(pendingBackup.save)) window.location.reload();
+  else showBackup(t('backupFull'));
+});
+
 function openSettings() {
   fillSettings();
+  showBackup();
+  $('backupBox').classList.toggle('hidden', game.state !== 'idle'); // not in the middle of a run
   showDialog('settingsModal');
 }
 
@@ -1032,6 +1068,7 @@ function closeSettings() {
   hideDialog('settingsModal');
 }
 
+$('vibrateRow').classList.toggle('hidden', !(navigator.vibrate && window.matchMedia('(pointer: coarse)').matches));
 for (const [id, key] of Object.entries(SETTING_SLIDERS)) {
   $(id).addEventListener('input', () => {
     const value = Number($(id).value);

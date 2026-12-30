@@ -7,7 +7,7 @@ export const STORAGE_KEY = 'doro_survivors_save_v2';
 
 function defaultSettings() {
   const calm = !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-  return { music: 100, sfx: 100, shake: !calm, flash: !calm, damageNums: true };
+  return { music: 100, sfx: 100, shake: !calm, flash: !calm, damageNums: true, autoBurst: false, vibrate: !calm };
 }
 
 const count = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
