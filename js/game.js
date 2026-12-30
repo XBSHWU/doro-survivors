@@ -801,6 +801,11 @@ export class DoroGame {
     }
   }
 
+  /** How many more enemies fit */
+  get enemyRoom() {
+    return MAX_ENEMIES - this.enemies.length;
+  }
+
   _offscreenDist() {
     return Math.max(this.width, this.height) * 0.56 + 70 + Math.random() * 90;
   }

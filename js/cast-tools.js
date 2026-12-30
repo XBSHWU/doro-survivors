@@ -26,6 +26,11 @@ export function claimFloor(game, seconds, boss = null) {
   return true;
 }
 
+/** For attacks whose length is not known: call every frame while they last */
+export function holdFloor(game) {
+  game.floorBusyUntil = Math.max(game.floorBusyUntil, game.time + 0.15);
+}
+
 /** Call when the attack is cut short (its boss died, or was stunned) */
 export function releaseFloor(game) {
   game.floorBusyUntil = game.time;
