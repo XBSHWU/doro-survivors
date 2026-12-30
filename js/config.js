@@ -1,5 +1,5 @@
 // ============================================================
-// DORO SURVIVORS 2.0 — Config: 6 Doros, 9 Weapons, 3 Maps, Bosses & Achievements
+// DORO SURVIVORS 2.0 — Config: 6 Doros, 10 Weapons, 3 Maps, Bosses & Achievements
 // ============================================================
 
 export const STORAGE_KEY = 'doro_survivors_save_v2';
@@ -413,6 +413,13 @@ export const PASSIVES = {
     name: { zh: '橘香磁鐵', en: 'Citrus Magnet' },
     desc: { zh: '每級擴大經驗吸取範圍 +32%', en: '+32% Pickup Range per level' },
   },
+  rind: {
+    id: 'rind',
+    icon: '🛡️',
+    maxLevel: 5,
+    name: { zh: '厚橘皮護甲', en: 'Thick Rind' },
+    desc: { zh: '每級減少受到的傷害 5%', en: '-5% Damage Taken per level' },
+  },
 };
 
 export const WEAPONS = {
@@ -604,6 +611,28 @@ export const WEAPONS = {
     levelTips: {
       zh: ['部署 1 座 Doro 機槍砲台', '子彈傷害 +27%，射速提升', '同時存在砲台上限 +1', '子彈傷害 +18%，射速提升', '子彈穿透力 +1', '砲台上限 +1，持續更久', '子彈傷害 +12%，射速提升', '滿級！子彈傷害 +10%，可與【橘子提籃】進化'],
       en: ['Deploys 1 Doro Gun Turret', '+27% Bullet damage, faster fire', '+1 Max active turret', '+18% Bullet damage, faster fire', '+1 Bullet pierce', '+1 Max turret, longer duration', '+12% Bullet damage, faster fire', 'MAX! +10% Bullet damage. Evolves with Orange Basket'],
+    },
+  },
+  // The numbers of this one are in weapons-extra.js
+  peel: {
+    id: 'peel',
+    icon: '🌙',
+    evolvedIcon: '🪐',
+    maxLevel: 8,
+    synergyPassive: 'rind',
+    name: { zh: '橘皮迴力鏢', en: 'Peel Boomerang' },
+    evolvedName: { zh: '土星橘環', en: 'Saturn Peel' },
+    desc: {
+      zh: '擲出彎彎的橘皮，貫穿敵人後飛回 Doro 手中，去程和回程各命中一次！',
+      en: 'Throws a curved peel that cuts through everyone, then flies back to Doro and hits again!',
+    },
+    evolvedDesc: {
+      zh: '【超武】巨大的橘皮星環飛到敵人身上，緊貼著連續切割，再飛回來！',
+      en: '[EVOLVED] Giant rings of peel cling to enemies, grind away, then fly home!',
+    },
+    levelTips: {
+      zh: ['擲出 1 片會飛回來的橘皮', '傷害 +30%', '橘皮數量 +1', '橘皮更大，飛得更遠', '回程傷害 +50%', '橘皮數量 +1', '傷害 +25%，冷卻縮短', '滿級！橘皮數量 +1，可與【厚橘皮護甲】進化'],
+      en: ['Throws 1 peel that flies back', '+30% Damage', '+1 Peel', 'Bigger peels, longer flight', '+50% Damage on the way back', '+1 Peel', '+25% Damage, lower cooldown', 'MAX! +1 Peel. Evolves with Thick Rind'],
     },
   },
 };
