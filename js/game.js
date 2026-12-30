@@ -54,7 +54,7 @@ const CROWD = { from: 2.5, until: 5, damage: 0.75 };
 /** How much more health ordinary enemies have, on top of the steady growth everyone gets */
 function crowdHp(minute) {
   const late = Math.max(0, Math.min(minute, CROWD.until) - CROWD.from);
-  return 1.5 * late + 6 * late * late;
+  return late + 3.5 * late * late;
 }
 
 export class DoroGame {
@@ -574,7 +574,7 @@ export class DoroGame {
           this.pickups.push({ kind: 'heal', x: fx, y: fy, bob: 0 });
         } else {
           this._spawnGem(fx, fy, 18);
-          this._gainCoins(2);
+          this._gainCoins(1);
           this._spawnParticle(fx, fy, 0, -40, '#ffd166', 4.5, 0.45);
         }
       }
@@ -647,7 +647,7 @@ export class DoroGame {
       } else {
         p.hp = Math.min(p.maxHp, p.hp + 25);
         // Endless levels keep coming, so the coins stop after ten
-        if (this.maxedLevels++ < 10) this._gainCoins(20);
+        if (this.maxedLevels++ < 10) this._gainCoins(5);
       }
     }
     if (this.state === 'playing' && this.pendingChests > 0) {
@@ -753,8 +753,8 @@ export class DoroGame {
     if (r < 0.38) return 'spider';
     if (r < 0.6) return 'shield';
     if (r < 0.82) return 'charger';
-    // Endless spawns several times faster, so its share is smaller
-    if (r < (this.endless ? 0.997 : 0.99)) return 'artillery';
+    // Spawns come by the dozen now: a handful of thieves per run, or chests lose their worth
+    if (r < (this.endless ? 0.9985 : 0.996)) return 'artillery';
     return 'thief';
   }
 
@@ -969,7 +969,7 @@ export class DoroGame {
       if (roll < 0.42) this.pickups.push({ kind: 'heal', x: pr.x, y: pr.y, bob: 0 });
       else if (roll < 0.72) this.pickups.push({ kind: 'magnet', x: pr.x, y: pr.y, bob: 0 });
       else this.pickups.push({ kind: 'bomb', x: pr.x, y: pr.y, bob: 0 });
-      this._gainCoins(this.feverTimer > 0 ? 16 : 8);
+      this._gainCoins(this.feverTimer > 0 ? 6 : 3);
       for (let k = 0; k < 10; k++) {
         const a = Math.random() * Math.PI * 2;
         this._spawnParticle(pr.x, pr.y, Math.cos(a) * 120, Math.sin(a) * 120, '#ff9f1c', 4.5, 0.45);
@@ -1648,7 +1648,7 @@ export class DoroGame {
     }
 
     if (e.isBoss) {
-      this._gainCoins((e.isFinalBoss ? 120 : (e.type === 'alteisen' ? 75 : 45)) * coinMult);
+      this._gainCoins((e.isFinalBoss ? 100 : (e.type === 'alteisen' ? 45 : 30)) * coinMult);
       this.dyingBosses.push({ e, t: 0, nextBlast: 0 });
       this.shake = 14;
       this.zoomPunch = 1;
@@ -1669,7 +1669,7 @@ export class DoroGame {
         this.player.invuln = VICTORY_DELAY + 0.5;
       }
     } else if (e.isThief) {
-      this._gainCoins(10 * coinMult);
+      this._gainCoins(6 * coinMult);
       this._freezeFrame(0.05);
       this._spawnGem(e.x, e.y, e.xp);
       const roll = Math.random();
@@ -1684,7 +1684,7 @@ export class DoroGame {
         else if (r < 0.82) this.pickups.push({ kind: 'magnet', x: e.x, y: e.y, bob: 0 });
         else this.pickups.push({ kind: 'bomb', x: e.x, y: e.y, bob: 0 });
       }
-      if (Math.random() < (this.endless ? 0.05 : 0.14)) this._gainCoins(coinMult);
+      if (Math.random() < (this.endless ? 0.015 : 0.03)) this._gainCoins(coinMult);
     }
   }
 
@@ -2075,8 +2075,8 @@ export class DoroGame {
       }
     }
 
-    const bonusCoins = (10 + Math.floor(Math.random() * 11)) * (this.feverTimer > 0 ? 2 : 1);
-    this._gainCoins(bonusCoins);
+    const bonusCoins = Math.round((5 + Math.floor(Math.random() * 6)) * (this.feverTimer > 0 ? 2 : 1) * this.rules.coins);
+    this.coinsEarned += bonusCoins; // exactly what the chest shows
     this.player.hp = Math.min(this.player.maxHp, this.player.hp + Math.round(this.player.maxHp * 0.25));
 
     this._emitHud();
@@ -2397,9 +2397,10 @@ export class DoroGame {
         targets.push({ x: e.x, y: e.y, color: e.isBoss ? '#ff1744' : '#ffd166', icon: e.type === 'alteisen' ? '🚂' : (e.isBoss ? '💀' : '🍊') });
       }
     }
-    for (const pk of this.pickups) {
-      if (pk.kind === 'chest') targets.push({ x: pk.x, y: pk.y, color: '#ffd166', icon: '🎁' });
-    }
+    const p = this.player;
+    const away = (o) => Math.hypot(o.x - p.x, o.y - p.y);
+    const chests = this.pickups.filter((pk) => pk.kind === 'chest').sort((a, b) => away(a) - away(b));
+    for (const { x, y } of chests.slice(0, 3)) targets.push({ x, y, color: '#ffd166', icon: '🎁' });
 
     const margin = 48;
     for (const t of targets) {
