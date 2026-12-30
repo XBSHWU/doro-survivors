@@ -3,5 +3,5 @@
 // ============================================================
 
 export const snowCast = {
-  boss: 'chatterbox',
+  boss: 'gravedigger', // stand-in until its own boss is built
 };

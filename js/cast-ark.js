@@ -5,6 +5,9 @@
 import { claimFloor, holdFloor, releaseFloor, onScreen, hurtByHazard, distToSegment } from './cast-tools.js';
 import { turnStep, drawGlow } from './sprites.js';
 import { sound } from './audio.js';
+import {
+  bossTypes, createChatterboxState, calmChatterbox, moveChatterbox, updateStage, drawStageFloor, drawStageOver, paintChatterbox,
+} from './cast-ark-boss.js';
 
 const TAU = Math.PI * 2;
 
@@ -408,7 +411,10 @@ function clearHazards(game) {
   if (state.lane) releaseFloor(game);
   state.lane = null;
   state.laneTimer = Math.max(state.laneTimer, 6);
-  for (const e of game.enemies) if (e.type === 'rider') e.own.left = 0;
+  for (const e of game.enemies) {
+    if (e.type === 'rider') e.own.left = 0;
+    else if (e.type === 'chatterbox') calmChatterbox(game, e);
+  }
   for (const pair of state.pairs) pair.warm = Math.min(pair.warm, -4);
 }
 
@@ -419,6 +425,7 @@ export const arkCast = {
   types: {
     rider: { hp: 60, speed: 480, damage: 15, radius: 18, xp: 8, mass: 2, tip: 'tipRider', ownTravel: true },
     pylon: { hp: 50, speed: 98, damage: 13, radius: 17, xp: 7, mass: 2, tip: 'tipPylon', ownTravel: true },
+    ...bossTypes,
   },
 
   painters: {
@@ -441,6 +448,7 @@ export const arkCast = {
       },
       paint: paintPylon,
     },
+    chatterbox: { reach: 1.9, paintBoss: paintChatterbox },
   },
 
   create: () => ({ lane: null, laneTimer: 0, pairs: [], cuts: [] }),
@@ -453,21 +461,25 @@ export const arkCast = {
   spawned(game, e) {
     if (e.type === 'rider') Object.assign(e.own, { c: 1, s: 0, left: 0 }); // sendRiders sets the way
     else if (e.type === 'pylon') joinPair(game, e);
+    else Object.assign(e.own, createChatterboxState());
   },
 
   update(game, dt) {
     removeGoneRiders(game);
     updateLane(game, dt);
     updatePairs(game, dt);
+    for (const e of game.enemies) if (e.type === 'chatterbox') updateStage(game, e, dt);
   },
 
   move(game, e, dt, to) {
     if (e.type === 'rider') moveRider(e, dt, to);
     else if (e.type === 'pylon') movePylon(e, to);
+    else moveChatterbox(game, e, dt, to);
   },
 
   killed(game, e) {
-    if (e.own?.pair) cutPair(game, e.own.pair, e);
+    if (e.type === 'chatterbox') calmChatterbox(game, e);
+    else if (e.own?.pair) cutPair(game, e.own.pair, e);
     else if (e.isFinalBoss) clearHazards(game);
   },
 
@@ -475,6 +487,7 @@ export const arkCast = {
     const { lane, pairs } = game.castState;
     if (lane) drawLaneFloor(ctx, lane);
     for (const pair of pairs) drawWireShadow(ctx, pair);
+    for (const e of game.enemies) if (e.type === 'chatterbox') drawStageFloor(ctx, e);
   },
 
   drawOver(ctx, game) {
@@ -482,5 +495,6 @@ export const arkCast = {
     if (lane) drawLaneEdge(ctx, lane);
     for (const pair of pairs) drawWire(ctx, game, pair);
     for (const cut of cuts) drawCut(ctx, game, cut);
+    for (const e of game.enemies) if (e.type === 'chatterbox') drawStageOver(ctx, e, game.time);
   },
 };

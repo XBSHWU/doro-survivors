@@ -1731,13 +1731,6 @@ export class DoroGame {
               e.chargeDirX = dx / dist;
               e.chargeDirY = dy / dist;
               e.attackCd = 3.8;
-            } else if (e.bossPattern === 'barrage') {
-              const base = Math.atan2(dy, dx);
-              for (let b = 0; b < 10; b++) {
-                const a = base + (b / 10) * Math.PI * 2;
-                this._spawnEnemyBullet(e.x, e.y, Math.cos(a) * 210, Math.sin(a) * 210, e.damage * 0.7);
-              }
-              e.attackCd = 3.2;
             }
           }
         }

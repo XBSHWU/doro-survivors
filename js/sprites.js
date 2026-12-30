@@ -1264,20 +1264,6 @@ function drawBossSprite(ctx, e, time, flash) {
     ctx.beginPath(); ctx.arc(0, 0, r * 0.42 * pulse, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#fff0f3';
     ctx.beginPath(); ctx.arc(0, 0, r * 0.18, 0, Math.PI * 2); ctx.fill();
-  } else if (e.type === 'chatterbox') {
-    ctx.fillStyle = flash ? '#ffffff' : '#250e23';
-    ctx.strokeStyle = '#ff0054';
-    ctx.lineWidth = 3.5;
-    for (let s of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(s * r * 0.4, -8); ctx.lineTo(s * r * 1.45, -r * 0.65);
-      ctx.lineTo(s * r * 1.2, r * 0.45); ctx.lineTo(s * r * 0.4, r * 0.25);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-    }
-    drawPolygon(ctx, 0, 0, r * 0.88, 6, 0);
-    ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#ffbe0b'; ctx.shadowColor = '#ff0054'; ctx.shadowBlur = 16;
-    ctx.fillRect(-r * 0.45, -6, r * 0.9, 10);
   } else {
     drawQueen(ctx, e, time, flash, pulse);
   }
