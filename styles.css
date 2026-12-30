@@ -765,7 +765,8 @@ html, body {
 }
 
 .tab-btn {
-  flex: 1;
+  flex: 1 1 auto; /* three tabs must fit a narrow phone in English */
+  min-width: 0;
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: var(--muted);
@@ -1833,6 +1834,15 @@ html, body {
   .modal-header,
   .ach-row {
     flex-wrap: wrap;
+  }
+
+  .codex-tabs {
+    gap: 4px;
+  }
+
+  .tab-btn {
+    padding: 9px 4px;
+    font-size: 11.5px;
   }
 
   .ach-info {
