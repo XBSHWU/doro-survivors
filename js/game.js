@@ -177,7 +177,10 @@ export class DoroGame {
     this.cast = CASTS[this.mapId];
     this.castState = this.cast.create?.() ?? null;
     this.floorBusyUntil = 0; // see claimFloor in cast-tools.js
-    this.meta = metaUpgrades || { might: 0, maxHp: 0, speed: 0, xpGain: 0, rerolls: 0, revive: 0 };
+    this.meta = metaUpgrades || {};
+    this.choiceCount = 3 + (this.meta.fourth || 0);
+    this.coinRate = this.rules.coins * (1 + (this.meta.sweetTooth || 0) * 0.08);
+    this.banned = new Set(); // 'weapon beam': not offered again in this run
 
     const maxHp = Math.round((char.stats.maxHp + (this.meta.maxHp || 0) * 20) * this.rules.maxHp);
 
@@ -200,7 +203,8 @@ export class DoroGame {
       speedBoostTimer: 0,
       revivesLeft: this.meta.revive || 0,
       rerollsLeft: 3 + (this.meta.rerolls || 0),
-      burstCharge: 35,
+      bansLeft: 1 + (this.meta.bans || 0),
+      burstCharge: 35 + (this.meta.preheat || 0) * 15,
       burstTimer: 0,
       weapons: {
         [char.startWeapon]: { level: char.startLevel || 1, evolved: false, cd: 0.15 },
@@ -407,7 +411,20 @@ export class DoroGame {
     if (!this.player || this.player.rerollsLeft <= 0) return null;
     this.player.rerollsLeft -= 1;
     sound.playXp();
-    return this._generateUpgradeChoices(3);
+    return this._generateUpgradeChoices(this.choiceCount);
+  }
+
+  /** Never offer this new item again in this run; returns the cards with another in its place */
+  banChoice(choice, shown) {
+    const p = this.player;
+    if (!choice.isNew || p.bansLeft <= 0 || shown.length < 2) return shown;
+    p.bansLeft -= 1;
+    this.banned.add(`${choice.kind} ${choice.id}`);
+    sound.playXp();
+    const others = shown.filter((c) => c !== choice);
+    const isShown = (c) => others.some((o) => o.kind === c.kind && o.id === c.id);
+    const [instead] = this._generateUpgradeChoices(Infinity).filter((c) => !isShown(c));
+    return shown.map((c) => (c === choice ? instead : c)).filter(Boolean);
   }
 
   skipLevelUpAndHeal() {
@@ -655,7 +672,7 @@ export class DoroGame {
     if (this.dyingBosses.length > 0 || this.victoryDelay > 0) return; // do not cover the explosion
     while (this.state === 'playing' && this.pendingLevelUps > 0) {
       this.pendingLevelUps -= 1;
-      const choices = this._generateUpgradeChoices(3);
+      const choices = this._generateUpgradeChoices(this.choiceCount);
       if (choices.length > 0) {
         this.state = 'modal';
         this._emitHud();
@@ -1596,6 +1613,7 @@ export class DoroGame {
   _damageEnemy(e, rawDamage, weaponId, knockback = 0, angle = 0, extraCrit = 0) {
     if (e.hp <= 0) return;
     const isCrit = Math.random() < (this.getStats().critChance + extraCrit);
+    if (e.isBoss) rawDamage *= 1 + (this.meta.bossHunter || 0) * 0.06;
     let dmg = Math.max(1, Math.round(rawDamage * (isCrit ? 1.65 : 1) * (0.92 + Math.random() * 0.16)));
     if (e.queen) dmg = Math.ceil(limitQueenDamage(this, e, dmg));
     if (e.own && this.cast.takeDamage) dmg = Math.ceil(this.cast.takeDamage(this, e, dmg));
@@ -1919,7 +1937,7 @@ export class DoroGame {
   }
 
   _gainCoins(amount) {
-    this.coinsEarned += amount * this.rules.coins;
+    this.coinsEarned += amount * this.coinRate;
   }
 
   _gainXp(amount) {
@@ -2000,7 +2018,7 @@ export class DoroGame {
     }
     if (ownedWeaponIds.length < 6) {
       for (const wid of Object.keys(WEAPONS)) {
-        if (!p.weapons[wid]) pool.push({ kind: 'weapon', id: wid, nextLevel: 1, isNew: true });
+        if (!p.weapons[wid] && !this.banned.has(`weapon ${wid}`)) pool.push({ kind: 'weapon', id: wid, nextLevel: 1, isNew: true });
       }
     }
     const ownedPassiveIds = Object.keys(p.passives);
@@ -2011,7 +2029,7 @@ export class DoroGame {
     }
     if (ownedPassiveIds.length < 6) {
       for (const pid of Object.keys(PASSIVES)) {
-        if (!p.passives[pid]) pool.push({ kind: 'passive', id: pid, nextLevel: 1, isNew: true });
+        if (!p.passives[pid] && !this.banned.has(`passive ${pid}`)) pool.push({ kind: 'passive', id: pid, nextLevel: 1, isNew: true });
       }
     }
 
@@ -2093,7 +2111,7 @@ export class DoroGame {
       }
     }
 
-    const bonusCoins = Math.round((5 + Math.floor(Math.random() * 6)) * (this.feverTimer > 0 ? 2 : 1) * this.rules.coins);
+    const bonusCoins = Math.round((5 + Math.floor(Math.random() * 6)) * (this.feverTimer > 0 ? 2 : 1) * this.coinRate);
     this.coinsEarned += bonusCoins; // exactly what the chest shows
     this.player.hp = Math.min(this.player.maxHp, this.player.hp + Math.round(this.player.maxHp * 0.25));
 

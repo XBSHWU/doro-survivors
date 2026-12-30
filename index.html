@@ -239,12 +239,15 @@
       <div class="levelup-header">
         <div class="levelup-badge">EDEN SUPPLY</div>
         <h2 id="levelUpModalTitle" data-i18n="levelUpTitle">LEVEL UP！選擇強化</h2>
-        <p class="modal-sub" data-i18n="levelUpSub">從伊甸補給箱中挑選一項強化</p>
+        <p id="levelUpSub" class="modal-sub" data-i18n="levelUpSub">從伊甸補給箱中挑選一項強化</p>
       </div>
       <div id="upgradeGrid" class="upgrade-grid"></div>
       <div class="levelup-footer">
         <button id="btnReroll" class="btn secondary-btn small-btn">
           🎲 <span data-i18n="rerollBtn">重骰選項</span> (<span id="rerollCount">3</span>)
+        </button>
+        <button id="btnBan" class="btn ghost-btn small-btn" aria-pressed="false">
+          🚫 <span data-i18n="banBtn">封鎖</span> (<span id="banCount">1</span>)
         </button>
         <button id="btnSkipHeal" class="btn ghost-btn small-btn">
           🍊 <span data-i18n="skipHealBtn">跳過並回復 20% HP</span>

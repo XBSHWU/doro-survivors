@@ -2,7 +2,7 @@
 const L=require('./lib.js');let bad=0;const ok=(n,c,x='')=>{if(!c)bad++;console.log(c?'PASS':'FAIL',n,c?'':JSON.stringify(x))};
 (async()=>{const b=await L.launch();
 const make=async(o)=>{const p=await L.open(b,o);p.setDefaultTimeout(4000);await p.evaluate(()=>{window.PAD={connected:true,index:1,mapping:'standard',axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false}))};window.PADS=[null,window.PAD];navigator.getGamepads=()=>window.PADS;window.dispatchEvent(new Event('gamepadconnected'))});
-p.press=async(i,ms=60)=>{await p.evaluate(i=>{PAD.buttons[i].pressed=true},i);await p.waitForTimeout(ms);await p.evaluate(i=>{PAD.buttons[i].pressed=false},i);await p.waitForTimeout(60)};p.act=()=>p.evaluate(()=>document.activeElement.id||document.activeElement.className);p.top=()=>p.evaluate(()=>[...document.querySelectorAll('.overlay:not(.hidden)')].map(e=>e.id).join());return p};
+p.press=async(i)=>{const F=()=>p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(r)))));await p.evaluate(i=>{PAD.buttons[i].pressed=true},i);await F();await p.evaluate(i=>{PAD.buttons[i].pressed=false},i);await F()};p.act=()=>p.evaluate(()=>document.activeElement.id||document.activeElement.className);p.top=()=>p.evaluate(()=>[...document.querySelectorAll('.overlay:not(.hidden)')].map(e=>e.id).join());return p};
 const p=await make({viewport:{width:1280,height:720}});await p.waitForTimeout(500);
 await p.press(0);ok('first press shows where we are',await p.act()==='btnStart',await p.act());
 // every control on the title can be reached

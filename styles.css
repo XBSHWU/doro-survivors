@@ -518,6 +518,12 @@ html, body {
 }
 
 /* ==================== OVERLAYS & MODALS ==================== */
+/* Browsers give these a font of their own */
+button,
+input {
+  font-family: inherit;
+}
+
 .overlay {
   position: fixed;
   inset: 0;
@@ -1240,6 +1246,26 @@ html, body {
   box-shadow: 0 12px 30px rgba(255, 110, 180, 0.35);
 }
 
+@media (min-width: 681px) {
+  .upgrade-grid.four {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.upgrade-grid.banning .upgrade-card:not(:disabled) {
+  border: 2px dashed #ff5c6c;
+}
+
+.upgrade-grid.banning .upgrade-card:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+#btnBan[aria-pressed="true"] {
+  border-color: #ff5c6c;
+  background: rgba(255, 23, 68, 0.3);
+}
+
 .upgrade-card.evolve-card {
   background: linear-gradient(160deg, rgba(255, 42, 133, 0.35), rgba(255, 159, 28, 0.3), rgba(24, 14, 42, 0.95));
   border: 2px solid var(--gold);
@@ -1359,7 +1385,7 @@ html, body {
 
 /* ==================== SHOP MODAL ==================== */
 .shop-card {
-  width: min(720px, 95vw);
+  width: min(960px, 95vw);
 }
 
 .modal-header {
@@ -1916,6 +1942,10 @@ html, body {
   .upgrade-grid {
     grid-template-columns: repeat(3, 1fr);
     gap: 10px;
+  }
+
+  .upgrade-grid.four {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .upgrade-card {

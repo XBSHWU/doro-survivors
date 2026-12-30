@@ -30,6 +30,8 @@ export const I18N = {
     levelUpSub: '從伊甸補給箱中挑選一項強化',
     rerollBtn: '重骰選項',
     skipHealBtn: '跳過並回復 20% HP',
+    banBtn: '封鎖',
+    banSub: '選一張不想要的，這一局不會再出現',
     newTag: 'NEW',
     evolveTag: '★ 超武進化',
     synergyHint: '超武搭配',
@@ -172,6 +174,8 @@ export const I18N = {
     levelUpSub: 'Pick one tactical enhancement from Eden Supply',
     rerollBtn: 'Reroll',
     skipHealBtn: 'Skip & Heal 20% HP',
+    banBtn: 'Ban',
+    banSub: 'Pick one you do not want. It will not come back this run',
     newTag: 'NEW',
     evolveTag: '★ EVOLUTION',
     synergyHint: 'Evolves with',
@@ -661,6 +665,11 @@ export const META_UPGRADES = [
   { id: 'xpGain', icon: '💎', name: { zh: '伊甸智慧', en: 'Eden Wisdom' }, desc: { zh: '經驗值獲取 +12% / 級', en: '+12% XP Gain / lv' }, maxLevel: 5, baseCost: 45, costStep: 40 },
   { id: 'rerolls', icon: '🎲', name: { zh: '命運骰子', en: 'Fate Dice' }, desc: { zh: '每局升級重骰次數 +1 / 級', en: '+1 Level-Up Reroll per run / lv' }, maxLevel: 3, baseCost: 50, costStep: 50 },
   { id: 'revive', icon: '✨', name: { zh: '奇蹟復活', en: 'Miracle Revive' }, desc: { zh: '每局額外復活 1 次（滿血並清場）', en: '+1 Revive per run with blast' }, maxLevel: 1, baseCost: 150, costStep: 150 },
+  { id: 'bans', icon: '🚫', name: { zh: '挑食', en: 'Picky Eater' }, desc: { zh: '每局可封鎖的選項 +1 / 級', en: '+1 Ban per run / lv' }, maxLevel: 3, baseCost: 50, costStep: 50 },
+  { id: 'preheat', icon: '⚡', name: { zh: '爆裂預熱', en: 'Warm-Up' }, desc: { zh: '開場爆裂充能 +15% / 級', en: '+15% Burst charge at the start / lv' }, maxLevel: 3, baseCost: 50, costStep: 40 },
+  { id: 'bossHunter', icon: '🎯', name: { zh: '巨獸獵人', en: 'Tyrant Hunter' }, desc: { zh: '對 Boss 傷害 +6% / 級', en: '+6% Damage to Bosses / lv' }, maxLevel: 5, baseCost: 60, costStep: 45 },
+  { id: 'sweetTooth', icon: '🍊', name: { zh: '橘子撲滿', en: 'Mandarin Bank' }, desc: { zh: '橘子幣獲取 +8% / 級', en: '+8% Orange Coins / lv' }, maxLevel: 5, baseCost: 60, costStep: 50 },
+  { id: 'fourth', icon: '🃏', name: { zh: '第四張牌', en: 'Fourth Card' }, desc: { zh: '升級時多一個選項', en: 'One more choice at every level-up' }, maxLevel: 1, baseCost: 600, costStep: 0 },
 ];
 
 export const ACHIEVEMENTS = [

@@ -597,6 +597,14 @@ function showFullBurstCutIn(char) {
 }
 
 // ==================== LEVEL-UP MODAL (WITH REROLL & SKIP) ====================
+/** While banning, a click on a new item removes it instead of taking it */
+function setBanning(on) {
+  $('btnBan').setAttribute('aria-pressed', String(on));
+  $('upgradeGrid').classList.toggle('banning', on);
+  $('levelUpSub').textContent = t(on ? 'banSub' : 'levelUpSub');
+  [...$('upgradeGrid').children].forEach((card, i) => { card.disabled = on && !activeUpgradeChoices[i].isNew; });
+}
+
 function openLevelUpModal(choices, rerollsLeft = 0) {
   activeUpgradeChoices = choices;
   $('rerollCount').textContent = rerollsLeft;
@@ -604,6 +612,7 @@ function openLevelUpModal(choices, rerollsLeft = 0) {
 
   const grid = $('upgradeGrid');
   grid.innerHTML = '';
+  grid.classList.toggle('four', choices.length > 3);
 
   choices.forEach((ch, idx) => {
     const btn = document.createElement('button');
@@ -646,6 +655,11 @@ function openLevelUpModal(choices, rerollsLeft = 0) {
     grid.appendChild(btn);
   });
 
+  const { bansLeft } = game.player;
+  $('banCount').textContent = bansLeft;
+  $('btnBan').disabled = bansLeft <= 0 || choices.length < 2 || !choices.some((c) => c.isNew);
+  setBanning(false);
+
   showDialog('levelUpModal');
   // Rerolling with the last reroll disables the button that had focus
   if ($('btnReroll').disabled && document.activeElement !== $('btnSkipHeal')) {
@@ -656,6 +670,12 @@ function openLevelUpModal(choices, rerollsLeft = 0) {
 function selectUpgrade(idx) {
   const ch = activeUpgradeChoices[idx];
   if (!ch) return;
+  if ($('upgradeGrid').classList.contains('banning')) {
+    if (!ch.isNew) return;
+    openLevelUpModal(game.banChoice(ch, activeUpgradeChoices), game.player.rerollsLeft);
+    $('levelUpModal').querySelector('.modal-card').focus({ preventScroll: true });
+    return;
+  }
   activeUpgradeChoices = [];
   hideDialog('levelUpModal');
   game.applyChoice(ch);
@@ -664,7 +684,7 @@ function selectUpgrade(idx) {
 window.addEventListener('keydown', (e) => {
   // Ignore key repeat: queued level-ups reopen the dialog at once
   if (!e.repeat && !$('levelUpModal').classList.contains('hidden')) {
-    if (e.key === '1' || e.key === '2' || e.key === '3') {
+    if (/^[1-4]$/.test(e.key)) {
       const idx = Number(e.key) - 1;
       if (activeUpgradeChoices[idx]) selectUpgrade(idx);
     }
@@ -1188,6 +1208,7 @@ $('btnReroll').addEventListener('click', () => {
     openLevelUpModal(next, game.player.rerollsLeft);
   }
 });
+$('btnBan').addEventListener('click', () => setBanning($('btnBan').getAttribute('aria-pressed') !== 'true'));
 $('btnSkipHeal').addEventListener('click', () => {
   activeUpgradeChoices = [];
   hideDialog('levelUpModal');
